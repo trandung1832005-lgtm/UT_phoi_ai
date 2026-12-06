@@ -14,12 +14,17 @@ export type AnhLat = { url: string; lat_dau: number; so_lat: number; bytes?: num
 export type LanChup = {
   moc: string; ngay: string; series: string; dims: number[]; spacing: number[]; origin: number[]; direction: number[];
   anh: AnhLat[]; ket_qua_url: string; so_not: number; so_ac: number; so_lanh: number; so_loai: number;
-  tham_chieu?: { tong: number; ac: number; lanh: number; khac: number; tim_thay: number } | null;
+  /** Tóm tắt so sánh với tập test của lần chụp này. */
+  tap_test?: { tong: number; ac: number; lanh: number; dung: number; tren_anh: number; tim_thay: number } | null;
+  nhan_moc?: string; chi_khoi?: boolean;
 };
-export type BenhNhan = { ma: string; ten: string; nguon: string; nhom: 'test' | 'vi_du'; nhan_bn: string; mo_ta: string; lan_chup: LanChup[] };
+export type BenhNhan = { ma: string; ten: string; nguon: string; nhom: 'test' | 'vi_du'; nhan_bn: string; mo_ta: string; lan_chup: LanChup[];
+  tuoi?: number | null; gioi?: string | null;
+  /** Mọi nốt của bệnh nhân trong tập test (kể cả nốt ở lần chụp không có ảnh). */
+  test?: { tong: number; ac: number; lanh: number; dung: number; tren_anh: number; tim_thay: number; chi_khoi: boolean } | null };
 
 export const TEN_NHAN_BN: Record<string, string> = {
-  vi_du_nlst: 'Ví dụ NLST (DICOM gốc)', co_ac: 'Có nốt ÁC TÍNH (hồ sơ)', chi_lanh: 'Chỉ có nốt LÀNH TÍNH (hồ sơ)', ung_thu: 'Ung thư phổi (NLST)', khong_ro: 'Chưa rõ',
+  vi_du_nlst: 'Ví dụ NLST (DICOM gốc)', co_ac: 'Tập test · có nốt ÁC', chi_lanh: 'Tập test · chỉ nốt LÀNH', ung_thu: 'Ung thư phổi (NLST)', khong_ro: 'Chưa rõ',
 };
 
 /** Đọc bảng benh_nhan một lần cho cả phiên (subscribe trong effect, có hẹn giờ 10 s). */
@@ -51,18 +56,23 @@ export function DanhSachBenhNhan({ ds, tt, dangMo, onMo }: { ds: BenhNhan[] | nu
   if (tt === 'loi') return <div className="card nho">Cơ sở dữ liệu đang không trả lời. Thử tải lại trang sau ít phút.</div>;
   if (!ds) return <div className="card nho">{tt === 'cham' ? 'Cơ sở dữ liệu trả lời chậm, đang chờ…' : 'Đang đọc cơ sở dữ liệu…'}</div>;
   const dem = (f: (b: BenhNhan) => boolean) => ds.filter(f).length;
+  const tg = ds.filter(b => b.test).reduce((a, b) => ({ n: a.n + b.test!.tong, d: a.d + b.test!.dung, ac: a.ac + b.test!.ac }), { n: 0, d: 0, ac: 0 });
   return (<>
+    {tg.n > 0 && <div className="tong-test">{dem(b => !!b.test)} bệnh nhân tập test · {tg.n} nốt ({tg.ac} ác, {tg.n - tg.ac} lành) ·
+      mô hình (ô 10) phân loại đúng <b>{tg.d}/{tg.n}</b> nốt. Bấm một bệnh nhân để xem từng nốt: thực tế ↔ mô hình.</div>}
     <div className="loc-bn">{([['tat_ca', `Tất cả (${ds.length})`], ['co_ac', `Có nốt ác (${dem(b => b.nhan_bn === 'co_ac')})`],
-      ['chi_lanh', `Chỉ nốt lành (${dem(b => b.nhan_bn === 'chi_lanh')})`], ['vi_du', `Ví dụ NLST (${dem(b => b.nhom === 'vi_du')})`]] as const).map(([k, t]) => (
+      ['chi_lanh', `Chỉ nốt lành (${dem(b => b.nhan_bn === 'chi_lanh')})`], ['vi_du', `Ví dụ khác (${dem(b => b.nhom === 'vi_du')})`]] as const).map(([k, t]) => (
       <button key={k} className={'chip' + (loc === k ? ' on' : '')} onClick={() => setLoc(k)}>{t}</button>))}</div>
     <div className="ds-bn">{v.map(b => {
-      const l = b.lan_chup[b.lan_chup.length - 1], tc = l.tham_chieu;
+      const l = b.lan_chup[b.lan_chup.length - 1], tt = b.test;
       return (
         <button key={b.ma} className={'the-bn' + (dangMo === b.ma ? ' dang' : '')} disabled={!!dangMo} onClick={() => onMo(b, b.lan_chup.length - 1)}>
           <div className="tb-1"><b>{b.ten}</b><span className={'nhan-bn ' + b.nhan_bn}>{TEN_NHAN_BN[b.nhan_bn] ?? b.nhan_bn}</span></div>
-          <div className="tb-2">{b.nguon}{b.lan_chup.length > 1 ? ` · ${b.lan_chup.length} lần chụp` : l.ngay ? ` · ${fmtNgay(l.ngay)}` : ''} · {l.dims[0]}×{l.dims[1]}×{l.dims[2]}</div>
-          <div className="tb-3">Mô hình: <b>{l.so_not}</b> nốt ({l.so_ac} ác · {l.so_lanh} lành){l.so_loai ? ` · loại ${l.so_loai} vùng mạch máu` : ''}
-            {tc ? <> · Bác sĩ khoanh {tc.tong} nốt — mô hình tìm thấy <b>{tc.tim_thay}/{tc.tong}</b></> : null}</div>
+          <div className="tb-2">{b.nguon}{b.gioi ? ` · ${b.gioi === 'Male' ? 'Nam' : b.gioi === 'Female' ? 'Nữ' : b.gioi}` : ''}{b.tuoi ? ` · ${b.tuoi} tuổi` : ''}
+            {b.lan_chup.length > 1 ? ` · ${b.lan_chup.length} ${l.chi_khoi ? 'khối' : 'lần chụp'}` : l.ngay ? ` · ${fmtNgay(l.ngay)}` : ''} · {l.dims[0]}×{l.dims[1]}×{l.dims[2]}</div>
+          {tt ? <div className="tb-3">Tập test: {tt.tong} nốt ({tt.ac} ác · {tt.lanh} lành) · mô hình phân loại đúng <b className={tt.dung === tt.tong ? 'xanh' : 'vang'}>{tt.dung}/{tt.tong}</b>
+            {tt.chi_khoi ? ' · chỉ có khối 64 mm quanh nốt' : <> · quét toàn phổi tìm ra <b>{tt.tim_thay}/{tt.tren_anh}</b> nốt trên ảnh</>}</div>
+            : <div className="tb-3">Mô hình: <b>{l.so_not}</b> nốt ({l.so_ac} ác · {l.so_lanh} lành){l.so_loai ? ` · loại ${l.so_loai} vùng mạch máu` : ''}</div>}
           {dangMo === b.ma && <div className="tb-3 dang-tai">Đang tải ảnh…</div>}
         </button>);
     })}</div>
@@ -99,6 +109,6 @@ export async function taiLanChup(b: BenhNhan, l: LanChup, bao: (s: string) => vo
   if (thieu) throw new Error(`Thiếu ${thieu} lát khi ghép ảnh`);
   const vol = new Volume({ dims: l.dims as Vec3, spacing: l.spacing as Vec3, origin: l.origin as Vec3, direction: l.direction }, hu);
   const ca: CaCT = { vol, kiemTra: kt, so_lat: nz, khoang_cach: l.spacing[2], study: kq.study ?? '', series: l.series, ngay: l.ngay,
-    patient: b.ma, gioi: '', tuoi: '', mo_ta: b.nguon, kernel: '', hang: '' };
+    patient: b.ma, gioi: b.gioi === 'Male' ? 'Nam' : b.gioi === 'Female' ? 'Nữ' : (b.gioi ?? ''), tuoi: b.tuoi ? `${b.tuoi} tuổi` : '', mo_ta: b.nguon, kernel: '', hang: '' };
   return { ca, kq };
 }

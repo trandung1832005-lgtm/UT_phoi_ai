@@ -40,7 +40,12 @@ if __name__ == '__main__':
     hu = np.ascontiguousarray(ct).astype(np.int16)
     assert np.array_equal(hu.astype(np.float64), np.ascontiguousarray(ct).astype(np.float64)), 'HU không nguyên — không lưu int16 được'
     hu.tofile(ra / 'ct_hu_i16.raw')
-    (np.ascontiguousarray(lung) > 0).astype(np.uint8).tofile(ra / 'thuy_u8.raw')
+    # Mặt nạ phổi GD1 KHÔNG chứa voxel của nốt (nốt là "lỗ" trong mặt nạ, ~50% thể tích nốt nằm ngoài) — lấp lỗ trên từng lát
+    # trục để nốt nằm trong phổi như ở các ca DICOM (mặt nạ thùy TotalSegmentator chứa nốt). Không đổi ảnh CT.
+    from scipy import ndimage
+    phoi = np.stack([ndimage.binary_fill_holes(s) for s in (np.ascontiguousarray(lung) > 0)])
+    print(f'lấp lỗ mặt nạ phổi: +{int(phoi.sum() - (lung > 0).sum())} voxel')
+    phoi.astype(np.uint8).tofile(ra / 'thuy_u8.raw')
     np.ascontiguousarray(agr).astype(np.uint8).tofile(ra / 'agree_u8.raw')
     json.dump(dict(dims=[int(v) for v in n], spacing=[float(v) for v in sp], origin=[float(v) for v in o],
                    direction=[1, 0, 0, 0, 1, 0, 0, 0, 1], series=f'gd1-{pid}', study=f'gd1-{pid}', ngay='', patient=pid,

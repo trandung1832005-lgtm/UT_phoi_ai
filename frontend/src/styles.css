@@ -217,3 +217,16 @@ details.card > div { margin-top: 6px; }
 @media (max-width: 1100px) { .trang-dau { grid-template-columns: 1fr; } }
 .the-dc.khong { color: #e8c55c; border-color: #6b5a22; }
 .doi-chieu.khong { background: #221d0e; border-color: #6b5a22; color: #ecd58c; }
+/* ---- so sánh với tập test ---- */
+.tap-test .tt-tom { display: flex; gap: 14px; margin: 6px 0 8px; }
+.tap-test .tt-tom > div { display: flex; flex-direction: column; background: #12161c; border: 1px solid #262d37; border-radius: 6px; padding: 6px 9px; flex: 1; }
+.tap-test .tt-tom b { font-size: 20px; font-weight: 700; }
+.tap-test .tt-tom span { font-size: 11px; color: var(--mo); }
+.xanh { color: #7fe0a6; } .vang { color: #e8c55c; }
+.tap-test tr { cursor: pointer; }
+.tap-test tr.mo { opacity: .5; cursor: default; }
+.tap-test small { color: var(--mo); }
+.kq { font-weight: 600; } .kq.dung { color: #7fe0a6; } .kq.sai { color: #ff8f8f; }
+.mo-chu { color: var(--mo); }
+.card-h.ngan { margin: 10px 2px 4px; font-size: 11px; color: var(--mo); letter-spacing: .6px; }
+.tong-test { background: #10192a; border: 1px solid #24466e; border-radius: 7px; padding: 8px 10px; margin: 0 0 8px; font-size: 12px; color: #b9d4f5; }

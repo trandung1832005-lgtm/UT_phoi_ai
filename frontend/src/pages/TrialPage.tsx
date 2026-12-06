@@ -15,6 +15,7 @@ import { StatusBar, ToolBar } from '../components/Chrome';
 import { BangKiemTra } from '../panels/InfoPanels';
 import { fmtNgay } from '../panels/Charts';
 import { BenhNhan, DanhSachBenhNhan, taiLanChup, useCSDL } from '../panels/CSDL';
+import { NotTest, TapTestPanel } from '../panels/TapTest';
 import { CaCT, KetQuaSEG, SeriesInfo, StudyInfo, docNhanAI, docSEG, dungCT, lapChiMuc, tamNhan } from '../dicom/series';
 
 const KEYS: ViewKey[] = ['axial', 'coronal', 'sagittal', 'detail'];
@@ -24,10 +25,8 @@ const laPhoi = (s: string) => /lung|lobe/i.test(s);
 /** Kết quả mô hình đã chạy sẵn (numpy, trọng số dn_day_du.pt) cho các series trong KQ_NHUNG — áp khi mở đúng series. */
 type KQN = { series: string; study: string; ngay: string; moc: string; checkpoint: string; sha256: string; cach_chay: string;
   so_de_xuat: number; so_mo_hinh_khoanh: number; thoi_gian_s: number; da_loai: { id_goc: number; thuy: string | null; ly_do: string }[]; tong_quan: KetQua['tong_quan']; nots: NotNhung[]; ghi_chu: string[];
-  /** Chỉ có ở bệnh nhân tập test: các nốt bác sĩ khoanh trong dữ liệu (nhãn), và mô hình có tìm thấy không. */
-  tham_chieu?: ThamChieu[] };
-type ThamChieu = { id: number; nhan: string; so_bs: number; duong_kinh_mm: number; tam_lps: Vec3; vi_tri: string; not_id: number | null; kc_mm: number | null };
-const TEN_NHAN_TC: Record<string, string> = { ac: 'Ác tính', lanh: 'Lành tính', khong_co_ho_so: 'Chưa có GPB', khong_xd: 'Chưa xác định' };
+  /** Chỉ có ở bệnh nhân tập test: từng nốt của tập test — nhãn thật, xác suất ô 10, trang quét phổi có tìm ra không. */
+  tap_test?: NotTest[]; chi_khoi?: boolean };
 const DS_KQ = (KQ_NHUNG as unknown as KQN[]);
 
 async function layTuDrop(dt: DataTransfer): Promise<File[]> {
@@ -198,6 +197,8 @@ export default function TrialPage() {
 
   useEffect(() => {
     if (kqn) { setLop('ai'); setToggles(t => ({ ...t, seg: true, bbox: true, labels: true })); setTab('ai'); setSel(null); }
+    const t0 = kqn?.tap_test?.find(t => t.tren_anh && t.tam_lps);
+    if (t0?.tam_lps) { setCross(t0.tam_lps); setFocus(bon(t0.tam_lps)); return; }   // bệnh nhân tập test: mở ở nốt của tập test
     if (kqn?.nots.length) {                                     // mở sẵn ở nốt có xác suất ác cao nhất để thấy ngay nốt nằm đâu
       const n = [...kqn.nots].sort((a, b) => xacSuat(b) - xacSuat(a))[0];
       setCross(n.tam_lps); setFocus(bon(n.tam_lps));
@@ -311,29 +312,23 @@ export default function TrialPage() {
           {tab === 'ai' && aiKq && kqn && ca ? (<>
             {bnDang && bnDang.lan_chup.length > 1 && <div className="moc-sw">{bnDang.lan_chup.map((l, i) => (
               <button key={l.series} className={ca.series === l.series ? 'on' : ''} disabled={ca.series === l.series || !!dangMo} onClick={() => moBN(bnDang, i)}>
-                {l.moc} · {fmtNgay(l.ngay)}<small>{l.so_not} nốt</small></button>))}</div>}
+                {l.moc} · {fmtNgay(l.ngay)}<small>{l.nhan_moc ?? `${l.so_not} nốt`}</small></button>))}</div>}
             {!bnDang && mocCo.length > 1 && <div className="moc-sw">{mocCo.map(m => (
               <button key={m.se.uid} className={ca.series === m.se.uid ? 'on' : ''} disabled={ca.series === m.se.uid} onClick={() => moCT(m.se, m.st)}>
                 {m.k.moc} · {fmtNgay(m.k.ngay)}<small>{m.k.nots.length} nốt</small></button>))}</div>}
+            {kqn.tap_test && <TapTestPanel ds={kqn.tap_test} chiKhoi={!!kqn.chi_khoi} onToi={t => {
+              if (t.not_id != null) { setLop('ai'); chon(t.not_id); } else if (t.tam_lps) { setSel(null); setCross(t.tam_lps); setFocus(bon(t.tam_lps)); }
+            }} />}
+            {kqn.chi_khoi ? <div className="card nho">Bệnh nhân này không có CT đầy đủ: ảnh là khối 64 × 64 × 64 mm quanh nốt mà ô 10 đã chấm điểm
+              (giá trị HU gốc từ cache <code>luna25_iso64.npy</code>, 1 mm/voxel). Nốt nằm ở tâm khối (giao điểm hai đường chữ thập).
+              Không có cả lá phổi nên trang không chạy bước quét tìm nốt cho bệnh nhân này.</div> : (<>
+            {kqn.tap_test && <div className="card-h ngan">KẾT QUẢ QUÉT TOÀN PHỔI TRÊN TRANG</div>}
             <TomTat nots={kqn.nots} ngay={kqn.ngay} soLoai={kqn.da_loai.length} />
             {dungAI && sel != null && kqn.nots.find(x => x.id === sel) &&
               <ThongTinNot n={kqn.nots.find(x => x.id === sel)!} soLat={ca.so_lat} ngay={kqn.ngay} />}
             {kqn.nots.length > 0 && <div className="nho goi-y">Bấm một nốt trong danh sách hoặc trên ảnh để xem thông tin.</div>}
             <DanhSachGon nots={kqn.nots} soLoai={kqn.da_loai.length} chon={dungAI ? sel : null} onChon={id => { setLop('ai'); chon(id); }} />
-            {kqn.tham_chieu && <div className="card p0 tham-chieu">
-              <div style={{ padding: 10 }}><div className="card-h">NHÃN TẬP TEST — NỐT BÁC SĨ KHOANH</div>
-                <div className="nho">{kqn.tham_chieu.length} nốt trong nhãn · mô hình tìm thấy <b>{kqn.tham_chieu.filter(t => t.not_id != null).length}/{kqn.tham_chieu.length}</b>
-                  {' '}(nốt ≥ 6 mm: <b>{kqn.tham_chieu.filter(t => t.duong_kinh_mm >= 6 && t.not_id != null).length}/{kqn.tham_chieu.filter(t => t.duong_kinh_mm >= 6).length}</b>).
-                  {' '}"Chưa có GPB" = nốt chưa có kết quả giải phẫu bệnh trong hồ sơ.
-                  {' '}Nhãn chỉ dùng để đối chiếu, không đưa vào mô hình. Bấm một dòng để tới vị trí.</div></div>
-              <table className="bang"><thead><tr><th>#</th><th>Vị trí</th><th>ĐK mm</th><th>Nhãn</th><th>Mô hình</th></tr></thead>
-                <tbody>{kqn.tham_chieu.map(t => (<tr key={t.id} onClick={() => {
-                  if (t.not_id != null) { setLop('ai'); chon(t.not_id); } else { setSel(null); setCross(t.tam_lps); setFocus(bon(t.tam_lps)); }
-                }}>
-                  <td>R{t.id}</td><td>{t.vi_tri}</td><td>{t.duong_kinh_mm.toFixed(1)}</td>
-                  <td className={'tc-' + t.nhan}>{TEN_NHAN_TC[t.nhan] ?? t.nhan}<small> · {t.so_bs} BS</small></td>
-                  <td>{t.not_id != null ? <b className="tim">N{String(t.not_id).padStart(2, '0')}</b> : <span className="bo-sot">bỏ sót</span>}</td></tr>))}</tbody></table>
-            </div>}
+            </>)}
             <details className="card nho">
               <summary>Cách mô hình chạy & giới hạn</summary>
               <div>MangDaNhiem3D (<code>ut_phoi.py</code>) · <code>{kqn.checkpoint}</code> sha256 {kqn.sha256.slice(0, 12)}… · {kqn.cach_chay} ·

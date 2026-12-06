@@ -294,3 +294,15 @@ Mở `colab/Tinh_chinh_mau_am.ipynb` (gộp ô 19–21) và chạy từ trên xu
 Quy trình thêm một bệnh nhân GD1: `colab/chia_ct_cho_web.py` (Colab, chia CT thành phần ≤ 9 MiB lên Drive) → ghép lại →
 `bash tools/gd1_mot_ca.sh <pid>` (nii_sang_ca → chay_ca '-' → chay_hai_tang → loc_on_dinh → gd1_ket_qua → dong_goi_csdl) →
 tải ảnh/kết quả lên kho tệp của trang → `tools/ban_ghi_csdl.py` lập bản ghi `benh_nhan/<pid>`.
+
+### Bệnh nhân tập test trong CSDL (so sánh mô hình với thực tế)
+Tập test = `ket_qua/du_doan_test_hieu_chuan.csv` của ô 10 (1.148 nốt, 353 bệnh nhân, AUC 0,912). Trong 314 bệnh nhân LUNA25 của tập test,
+chỉ 15 người có CT đầy đủ trên Drive (`processed/gd1`) — 10 có nốt ác, 5 chỉ có nốt lành; thêm 5 người chỉ có nốt lành, hiện bằng khối 64³ của cache
+(`luna25_iso64.npy`, đúng khối ô 10 đã chấm). Mỗi nốt trên trang có: nhãn thật, p của ô 10, kết luận theo ngưỡng 0,0933, Đúng/Sai (TP/FN/FP/TN),
+và (với CT đầy đủ) trang quét toàn phổi có tìm ra nốt đó không.
+- `colab/lay_tap_test_cho_web.py` → Drive `web_bn/` (CT cắt ≤ 9 MB + sha256, khối 64³).
+- `idx` trong du_doan_test (luna25) = chỉ số dòng `luna25_iso64.parquet` + 1229 (kiểm 918/918 dòng khớp pid và nhãn).
+- Mặt nạ phổi GD1 không chứa voxel của nốt (nốt là lỗ) → `nii_sang_ca.py` lấp lỗ trên từng lát trục trước khi lọc "≥ 80% trong nhu mô".
+- `tools/tap_test_ket_qua.py` (ct | khoi) → `ket_qua.json` có `tap_test`; `tools/lap_ban_ghi_test.py` → bản ghi `benh_nhan/<pid>`.
+- Lưu ý: chạy lại bộ phân loại bằng numpy trên khối 64³ của cache KHÔNG ra đúng p của ô 10 (vd 0,62 so với 0,24) — cách cắt/chuẩn hoá của ô 10
+  khác cách trang cắt khối; trang hiển thị p của ô 10 nguyên văn cho phần "so với thực tế".
