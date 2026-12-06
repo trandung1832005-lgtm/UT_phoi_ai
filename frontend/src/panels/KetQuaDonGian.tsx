@@ -12,7 +12,7 @@ export type TienTrienNot = {
   vdt_ngay_mo_hinh: number | null; vdt_ngay_do: number | null;
   ngay_du_doan: string; V_du_doan: number; D_du_doan: number;
 };
-export type NotNhung = Not & { voxel_goc: number[]; tt: TienTrienNot | null; moc_kia: string | null; doi_chieu: string | null };
+export type NotNhung = Not & { voxel_goc: number[]; tt: TienTrienNot | null; moc_kia: string | null; doi_chieu: string | null; the_dc?: string; dc_khop?: boolean };
 
 const TEN_THUY: Record<string, string> = { RUL: 'Thùy trên phổi phải', RML: 'Thùy giữa phổi phải', RLL: 'Thùy dưới phổi phải',
   LUL: 'Thùy trên phổi trái', LLL: 'Thùy dưới phổi trái' };
@@ -46,7 +46,7 @@ export function DanhSachGon({ nots, chon, onChon, soLoai = 0 }: { nots: NotNhung
       const c = rgb(MAU_PL[n.phan_loai]);
       return (
         <button key={n.id} className={'not-gon' + (chon === n.id ? ' chon' : '')} onClick={() => onChon(n.id)} style={{ borderLeftColor: c }}>
-          <div className="ng-1"><b>N{String(n.id).padStart(2, '0')}{n.doi_chieu && <span className="the-dc" title={n.doi_chieu}>khớp NLSTSeg</span>}</b><span className="nhan-pl" style={{ background: c }}>{TEN_PL[n.phan_loai]} {so(xacSuat(n) * 100, 0)}%</span></div>
+          <div className="ng-1"><b>N{String(n.id).padStart(2, '0')}{n.doi_chieu && <span className={'the-dc' + (n.dc_khop === false ? ' khong' : '')} title={n.doi_chieu}>{n.the_dc ?? 'khớp NLSTSeg'}</span>}</b><span className="nhan-pl" style={{ background: c }}>{TEN_PL[n.phan_loai]} {so(xacSuat(n) * 100, 0)}%</span></div>
           <div className="ng-2">{viTri(n)} · Ø {so(n.duong_kinh_mm, 1)} mm · lát {n.lat_tam + 1}</div>
           <div className="ng-3">{n.tt
             ? <>Thể tích {so(n.the_tich_mm3)} mm³ → dự đoán {fmtNgay(n.tt.ngay_du_doan)}: <b>{so(n.tt.V_du_doan)} mm³</b></>
@@ -86,7 +86,7 @@ export function ThongTinNot({ n, soLat, ngay }: { n: NotNhung; soLat: number; ng
         <div style={{ width: `${p * 100}%`, background: c }} /><i style={{ left: `${(n.nguong?.gia_tri_tho ?? 0) * 100}%` }} />
       </div>
       <div className="nho">Xác suất ác tính do mô hình tính: <b>{so(p * 100, 1)}%</b> (thô, chưa hiệu chuẩn) · vạch đứng = ngưỡng {so((n.nguong?.gia_tri_tho ?? 0) * 100, 1)}%</div>
-      {n.doi_chieu && <div className="doi-chieu">✓ {n.doi_chieu}</div>}
+      {n.doi_chieu && <div className={'doi-chieu' + (n.dc_khop === false ? ' khong' : '')}>{n.dc_khop === false ? 'ℹ' : '✓'} {n.doi_chieu}</div>}
       <div className="nhom">Vị trí</div>
       <Dong k="Thùy" v={`${viTri(n)}${n.thuy ? ` (${n.thuy})` : ''}`} />
       <Dong k="Lát chứa tâm nốt" v={`${n.lat_tam + 1} / ${soLat} · nốt trải ${n.so_lat} lát`} />

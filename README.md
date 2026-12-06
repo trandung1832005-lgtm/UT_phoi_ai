@@ -284,3 +284,13 @@ Mở `colab/Tinh_chinh_mau_am.ipynb` (gộp ô 19–21) và chạy từ trên xu
   4. Chấm cả hệ dò hai tầng trên 20 ca GD1 test, so độ nhạy và dương tính giả mỗi ca giữa cũ và mới.
 
   Muốn dùng trên website: đặt `CK_DANH_GIA = CK_MOI`, chạy `o21_xuat_cau_hinh_danh_gia.py` (ô 21, chỉ dùng val), rồi chép `dn_mau_am.pt` + `cau_hinh_danh_gia.json` vào `models/` và đặt `CHECKPOINT=models/dn_mau_am.pt`.
+
+## Trang dùng thử: hai chức năng (12/2026)
+1. **Bệnh nhân tập test (CSDL)** — bảng `benh_nhan` trong cơ sở dữ liệu của trang + ảnh CT gốc lưu dạng PNG 16-bit không mất dữ liệu
+   (HU + 32768, `tools/png16.py` ↔ `frontend/src/dicom/png16.ts`) + tệp kết quả mô hình chạy sẵn. Bấm là mở, không cần chọn thư mục.
+   Bệnh nhân GD1 có thêm khung "Nhãn tập test": nốt bác sĩ khoanh (agree), nhãn ác/lành từ `mau_nhanh_a.parquet`, mô hình tìm thấy hay bỏ sót.
+2. **Bệnh nhân mới** — chọn/kéo thả thư mục DICOM như trước; trang không chạy được mô hình nên ghi "chưa phân tích" cho tới khi backend chạy.
+
+Quy trình thêm một bệnh nhân GD1: `colab/chia_ct_cho_web.py` (Colab, chia CT thành phần ≤ 9 MiB lên Drive) → ghép lại →
+`bash tools/gd1_mot_ca.sh <pid>` (nii_sang_ca → chay_ca '-' → chay_hai_tang → loc_on_dinh → gd1_ket_qua → dong_goi_csdl) →
+tải ảnh/kết quả lên kho tệp của trang → `tools/ban_ghi_csdl.py` lập bản ghi `benh_nhan/<pid>`.

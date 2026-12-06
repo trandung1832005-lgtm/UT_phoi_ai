@@ -14,6 +14,7 @@ import Viewport, { NhanHienThi } from '../viewers/Viewport';
 import { StatusBar, ToolBar } from '../components/Chrome';
 import { BangKiemTra } from '../panels/InfoPanels';
 import { fmtNgay } from '../panels/Charts';
+import { BenhNhan, DanhSachBenhNhan, taiLanChup, useCSDL } from '../panels/CSDL';
 import { CaCT, KetQuaSEG, SeriesInfo, StudyInfo, docNhanAI, docSEG, dungCT, lapChiMuc, tamNhan } from '../dicom/series';
 
 const KEYS: ViewKey[] = ['axial', 'coronal', 'sagittal', 'detail'];
@@ -22,7 +23,11 @@ const vongGoc = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
 const laPhoi = (s: string) => /lung|lobe/i.test(s);
 /** Kết quả mô hình đã chạy sẵn (numpy, trọng số dn_day_du.pt) cho các series trong KQ_NHUNG — áp khi mở đúng series. */
 type KQN = { series: string; study: string; ngay: string; moc: string; checkpoint: string; sha256: string; cach_chay: string;
-  so_de_xuat: number; so_mo_hinh_khoanh: number; thoi_gian_s: number; da_loai: { id_goc: number; thuy: string | null; ly_do: string }[]; tong_quan: KetQua['tong_quan']; nots: NotNhung[]; ghi_chu: string[] };
+  so_de_xuat: number; so_mo_hinh_khoanh: number; thoi_gian_s: number; da_loai: { id_goc: number; thuy: string | null; ly_do: string }[]; tong_quan: KetQua['tong_quan']; nots: NotNhung[]; ghi_chu: string[];
+  /** Chỉ có ở bệnh nhân tập test: các nốt bác sĩ khoanh trong dữ liệu (nhãn), và mô hình có tìm thấy không. */
+  tham_chieu?: ThamChieu[] };
+type ThamChieu = { id: number; nhan: string; so_bs: number; duong_kinh_mm: number; tam_lps: Vec3; vi_tri: string; not_id: number | null; kc_mm: number | null };
+const TEN_NHAN_TC: Record<string, string> = { ac: 'Ác tính', lanh: 'Lành tính', khong_co_ho_so: 'Chưa có GPB', khong_xd: 'Chưa xác định' };
 const DS_KQ = (KQ_NHUNG as unknown as KQN[]);
 
 async function layTuDrop(dt: DataTransfer): Promise<File[]> {
@@ -58,17 +63,22 @@ export default function TrialPage() {
   const [sel, setSel] = useState<number | null>(null);
   const [measures, setMeasures] = useState<Measure[]>([]);
   const [detailPlane, setDetailPlane] = useState<PlaneKind>('axial');
-  const [tab, setTab] = useState<'dl' | 'nhan' | 'ai' | 'kt'>('ai');
+  const [tab, setTab] = useState<'bn' | 'dl' | 'nhan' | 'ai' | 'kt'>('ai');
   const [ban, setBan] = useState<string | null>(null);
   const [loi, setLoi] = useState<string | null>(null);
   const [keo, setKeo] = useState(false);
   const [tamSeg, setTamSeg] = useState<Map<number, Vec3>>(new Map());
   const [lop, setLop] = useState<'ai' | 'seg'>('ai');
   const [area, setArea] = useState<number | null>(null);
+  const [cheDo, setCheDo] = useState<'csdl' | 'moi'>('csdl');          // 2 chức năng: bệnh nhân trong CSDL / bệnh nhân mới
+  const [bnDang, setBnDang] = useState<BenhNhan | null>(null);
+  const [kqRieng, setKqRieng] = useState<KQN | null>(null);
+  const [dangMo, setDangMo] = useState<string | null>(null);
+  const csdl = useCSDL();
   const thuMuc = useRef<HTMLInputElement>(null);
   const R = useMemo(() => eulerToMatrix(rot.x, rot.y, rot.z), [rot]);
   const vol = ca?.vol ?? null;
-  const kqn = useMemo(() => (ca ? DS_KQ.find(k => k.series === ca.series) ?? null : null), [ca]);
+  const kqn = useMemo(() => (ca ? (kqRieng?.series === ca.series ? kqRieng : DS_KQ.find(k => k.series === ca.series) ?? null) : null), [ca, kqRieng]);
   const aiKq = useMemo(() => kqn && { nots: kqn.nots }, [kqn]);
   // các lần chụp trong thư mục đã mở có kết quả mô hình chạy sẵn → nút chuyển T0/T1
   const mocCo = useMemo(() => studies.flatMap(st => st.series.filter(se => se.modality === 'CT' && DS_KQ.some(k => k.series === se.uid))
@@ -113,8 +123,19 @@ export default function TrialPage() {
     } catch (e: any) { setLoi(e.message); setBan(null); }
   }, [datLai, moSEG]);
 
+  /** Chức năng 1: mở bệnh nhân đã lưu trong CSDL — không cần chọn thư mục. */
+  const moBN = useCallback(async (b: BenhNhan, i: number) => {
+    setDangMo(b.ma); setLoi(null); setSeg(null); setLab(null); setSel(null); setMeasures([]); setStudies([]);
+    try {
+      const { ca: c, kq } = await taiLanChup(b, b.lan_chup[i], setBan);
+      setCheDo('csdl'); setBnDang(b); setKqRieng(kq as KQN); setCa(c); datLai(c.vol); setTab('ai');
+    } catch (e: any) { setLoi(`Không mở được ${b.ten}: ${e.message}`); }
+    setBan(null); setDangMo(null);
+  }, [datLai]);
+
   const napThuMuc = useCallback(async (files: File[]) => {
     if (!files.length) return;
+    setCheDo('moi'); setBnDang(null); setKqRieng(null);
     setLoi(null); setCa(null); setSeg(null); setLab(null);
     const { studies: s, boQua: b } = await lapChiMuc(files, (d, n) => setBan(`Đọc header ${d}/${n} file…`));
     setStudies(s); setBoQua(b); setBan(null); setTab('ai');
@@ -205,8 +226,8 @@ export default function TrialPage() {
         <div className="nut">
           <input ref={thuMuc} type="file" multiple style={{ display: 'none' }} {...({ webkitdirectory: '', directory: '' } as any)}
             onChange={e => { if (e.target.files) napThuMuc([...e.target.files]); e.target.value = ''; }} />
-          <button className="btn chinh" onClick={() => thuMuc.current?.click()}>Mở thư mục DICOM</button>
-          <button className="btn" onClick={() => setTab('ai')}>Kết quả</button>
+          <button className={'btn' + (cheDo === 'csdl' ? ' chinh' : '')} onClick={() => { if (vol) setTab('bn'); else setCheDo('csdl'); }}>Bệnh nhân tập test (CSDL)</button>
+          <button className={'btn' + (cheDo === 'moi' ? ' chinh' : '')} onClick={() => thuMuc.current?.click()}>Bệnh nhân mới…</button>
         </div>
       </header>
       <ToolBar tool={tool} setTool={setTool} toggles={toggles} setToggle={k => setToggles(t => ({ ...t, [k]: !t[k] }))}
@@ -224,22 +245,35 @@ export default function TrialPage() {
             <button key={t} className={'chip' + (wl.w === w && wl.l === l ? ' on' : '')} onClick={() => setWl({ w, l })}>{t}</button>))}
         </div>
         {!vol ? (
-          <div className={'trong tha' + (keo ? ' keo' : '')} onClick={() => thuMuc.current?.click()}>
-            <h2>{ban ?? 'Chọn hoặc kéo thả thư mục DICOM của bệnh nhân'}</h2>
-            <p>Ví dụ <code>D:\Tham_khao_DA\nlst</code> hoặc <code>…\nlst\100002</code>. Các file được đọc ngay trên máy bạn,
-              không tải lên đâu cả. Trang tự tìm các lần chụp, series CT, và các DICOM SEG đi kèm.</p>
-            <button className="btn chinh">Chọn thư mục…</button>
-            {loi && <div className="loi-box">{loi}</div>}
+          <div className="trang-dau">
+            <section className="cn">
+              <div className="cn-h"><span className="so">1</span><div><h2>Bệnh nhân tập test (CSDL)</h2>
+                <p>Ảnh CT gốc và kết quả mô hình đã lưu sẵn trong cơ sở dữ liệu của trang. Bấm một bệnh nhân để mở — không cần chọn thư mục.</p></div></div>
+              {ban && dangMo && <div className="canh-box">{ban}</div>}
+              {loi && cheDo === 'csdl' && <div className="loi-box">{loi}</div>}
+              <DanhSachBenhNhan ds={csdl.ds} tt={csdl.tt} dangMo={dangMo} onMo={moBN} />
+            </section>
+            <section className={'cn tha' + (keo ? ' keo' : '')} onClick={() => !dangMo && thuMuc.current?.click()}>
+              <div className="cn-h"><span className="so">2</span><div><h2>Bệnh nhân mới</h2>
+                <p>Chọn hoặc kéo thả thư mục DICOM. Tệp được đọc ngay trên máy bạn, không tải lên đâu cả.</p></div></div>
+              <h3>{!dangMo && ban ? ban : 'Kéo thả thư mục vào đây'}</h3>
+              <p className="nho">Trang này hiện ảnh gốc của bệnh nhân mới nhưng <b>không chạy được mô hình</b> (cần PyTorch ở backend):
+                kết quả ghi "chưa phân tích" cho tới khi backend chạy xong. Nếu thư mục có DICOM SEG do backend xuất ra, trang đọc kết quả từ đó.</p>
+              <button className="btn chinh" disabled={!!dangMo}>Chọn thư mục…</button>
+              {loi && cheDo === 'moi' && <div className="loi-box">{loi}</div>}
+            </section>
           </div>
         ) : <div className="grid">{KEYS.map(vp)}</div>}
       </main>
       <aside className="right">
-        <div className="tabs">{([['ai', 'Kết quả'], ['dl', 'Dữ liệu'], ['kt', 'Kiểm tra']] as const).map(([k, t]) => (
+        <div className="tabs">{([['bn', 'Bệnh nhân'], ['ai', 'Kết quả'], ['dl', 'Dữ liệu'], ['kt', 'Kiểm tra']] as const).map(([k, t]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</button>))}</div>
         <div className="scroll">
-          {ban && vol && <div className="canh-box">{ban}</div>}
+          {ban && (vol || dangMo) && <div className="canh-box">{ban}</div>}
           {loi && vol && <div className="loi-box" onClick={() => setLoi(null)}>{loi}</div>}
-          {tab === 'dl' && (!studies.length ? <div className="card nho">Chưa mở thư mục.</div> : (<>
+          {tab === 'bn' && <DanhSachBenhNhan ds={csdl.ds} tt={csdl.tt} dangMo={dangMo} onMo={moBN} />}
+          {tab === 'dl' && bnDang && <div className="card nho">{bnDang.ten} · {bnDang.nguon}. {bnDang.mo_ta} Ảnh lấy từ CSDL của trang, không cần thư mục.</div>}
+          {tab === 'dl' && !bnDang && (!studies.length ? <div className="card nho">Chưa mở thư mục.</div> : (<>
             <div className="card nho">{studies.reduce((a, s) => a + s.series.reduce((b, x) => b + x.files.length, 0), 0)} file DICOM ·
               {' '}{studies.length} lần chụp{boQua ? ` · bỏ qua ${boQua} file không phải DICOM (vd .crswap)` : ''}</div>
             {studies.map((st, i) => (<div key={st.uid} className="card">
@@ -275,7 +309,10 @@ export default function TrialPage() {
                 <td onClick={() => chon(s.so)}>{(s.soVoxel * vox / 1000).toFixed(1)} mL</td></tr>))}</tbody></table>
           </div>))}
           {tab === 'ai' && aiKq && kqn && ca ? (<>
-            {mocCo.length > 1 && <div className="moc-sw">{mocCo.map(m => (
+            {bnDang && bnDang.lan_chup.length > 1 && <div className="moc-sw">{bnDang.lan_chup.map((l, i) => (
+              <button key={l.series} className={ca.series === l.series ? 'on' : ''} disabled={ca.series === l.series || !!dangMo} onClick={() => moBN(bnDang, i)}>
+                {l.moc} · {fmtNgay(l.ngay)}<small>{l.so_not} nốt</small></button>))}</div>}
+            {!bnDang && mocCo.length > 1 && <div className="moc-sw">{mocCo.map(m => (
               <button key={m.se.uid} className={ca.series === m.se.uid ? 'on' : ''} disabled={ca.series === m.se.uid} onClick={() => moCT(m.se, m.st)}>
                 {m.k.moc} · {fmtNgay(m.k.ngay)}<small>{m.k.nots.length} nốt</small></button>))}</div>}
             <TomTat nots={kqn.nots} ngay={kqn.ngay} soLoai={kqn.da_loai.length} />
@@ -283,6 +320,20 @@ export default function TrialPage() {
               <ThongTinNot n={kqn.nots.find(x => x.id === sel)!} soLat={ca.so_lat} ngay={kqn.ngay} />}
             {kqn.nots.length > 0 && <div className="nho goi-y">Bấm một nốt trong danh sách hoặc trên ảnh để xem thông tin.</div>}
             <DanhSachGon nots={kqn.nots} soLoai={kqn.da_loai.length} chon={dungAI ? sel : null} onChon={id => { setLop('ai'); chon(id); }} />
+            {kqn.tham_chieu && <div className="card p0 tham-chieu">
+              <div style={{ padding: 10 }}><div className="card-h">NHÃN TẬP TEST — NỐT BÁC SĨ KHOANH</div>
+                <div className="nho">{kqn.tham_chieu.length} nốt trong nhãn · mô hình tìm thấy <b>{kqn.tham_chieu.filter(t => t.not_id != null).length}/{kqn.tham_chieu.length}</b>
+                  {' '}(nốt ≥ 6 mm: <b>{kqn.tham_chieu.filter(t => t.duong_kinh_mm >= 6 && t.not_id != null).length}/{kqn.tham_chieu.filter(t => t.duong_kinh_mm >= 6).length}</b>).
+                  {' '}"Chưa có GPB" = nốt chưa có kết quả giải phẫu bệnh trong hồ sơ.
+                  {' '}Nhãn chỉ dùng để đối chiếu, không đưa vào mô hình. Bấm một dòng để tới vị trí.</div></div>
+              <table className="bang"><thead><tr><th>#</th><th>Vị trí</th><th>ĐK mm</th><th>Nhãn</th><th>Mô hình</th></tr></thead>
+                <tbody>{kqn.tham_chieu.map(t => (<tr key={t.id} onClick={() => {
+                  if (t.not_id != null) { setLop('ai'); chon(t.not_id); } else { setSel(null); setCross(t.tam_lps); setFocus(bon(t.tam_lps)); }
+                }}>
+                  <td>R{t.id}</td><td>{t.vi_tri}</td><td>{t.duong_kinh_mm.toFixed(1)}</td>
+                  <td className={'tc-' + t.nhan}>{TEN_NHAN_TC[t.nhan] ?? t.nhan}<small> · {t.so_bs} BS</small></td>
+                  <td>{t.not_id != null ? <b className="tim">N{String(t.not_id).padStart(2, '0')}</b> : <span className="bo-sot">bỏ sót</span>}</td></tr>))}</tbody></table>
+            </div>}
             <details className="card nho">
               <summary>Cách mô hình chạy & giới hạn</summary>
               <div>MangDaNhiem3D (<code>ut_phoi.py</code>) · <code>{kqn.checkpoint}</code> sha256 {kqn.sha256.slice(0, 12)}… · {kqn.cach_chay} ·
@@ -295,7 +346,8 @@ export default function TrialPage() {
                 <button className={'chip' + (lop === 'seg' ? ' on' : '')} disabled={!seg} onClick={() => { setLop('seg'); setSel(null); }}>Hiện thùy phổi (SEG IDC)</button>
               </div>
             </details>
-          </>) : tab === 'ai' && (aiNots.length ? (<div className="card p0">
+          </>) : tab === 'ai' && !ca ? (<div className="card nho">Chưa mở bệnh nhân nào. Chọn một bệnh nhân trong CSDL (khung 1) hoặc mở thư mục bệnh nhân mới (khung 2).</div>)
+          : tab === 'ai' && (aiNots.length ? (<div className="card p0">
             <div style={{ padding: 10 }}><div className="card-h">KẾT QUẢ MÔ HÌNH (đọc từ DICOM SEG của backend)</div>
               <div className="nho">{aiNots.length} nốt · {aiNots.filter(x => x.ai!.phan_loai === 'ac_tinh').length} ác tính · {aiNots.filter(x => x.ai!.phan_loai === 'lanh_tinh').length} lành tính</div></div>
             <table className="bang"><thead><tr><th>ID</th><th>Thùy</th><th>ĐK mm</th><th>P ác</th><th>Phân loại</th></tr></thead>

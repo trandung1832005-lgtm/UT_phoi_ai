@@ -73,18 +73,19 @@ def muc(d, moc, tt=None, dc=None, dc_kia=None):
                     'Chỉ có một lần chụp nên chưa dự đoán được thể tích tương lai (nhánh tiến triển cần hai lần chụp).']))
 
 
-out, a = [], sys.argv[1:]
-while a:
-    if a[0] == 'cap':
-        d0, d1 = Path(a[1]), Path(a[2]); a = a[3:]
-        tt = json.load(open(d1 / 'tien_trien.json'))
-        dc1 = doi_chieu_nlstseg(d1)
-        dc0 = {c['id_T0']: f"Cùng tổn thương với T1 N{c['id_T1']:02d} — khối u được khoanh trong NLSTSeg ở lần chụp sau"
-               for c in tt['cap'] if c['id_T1'] in dc1}
-        out += [muc(d0, 'T0', tt, dc0), muc(d1, 'T1', tt, dc1)]
-    elif a[0] == 'don':
-        out.append(muc(Path(a[1]), 'T0')); a = a[2:]
-    else:
-        raise SystemExit(f'không hiểu tham số {a[0]}')
-json.dump(out, open('/home/claude/lung-cancer-ai/frontend/src/ket_qua_nhung.json', 'w'), ensure_ascii=False)
-print('ghi', len(out), 'lần chụp')
+if __name__ == '__main__':
+    out, a = [], sys.argv[1:]
+    while a:
+        if a[0] == 'cap':
+            d0, d1 = Path(a[1]), Path(a[2]); a = a[3:]
+            tt = json.load(open(d1 / 'tien_trien.json'))
+            dc1 = doi_chieu_nlstseg(d1)
+            dc0 = {c['id_T0']: f"Cùng tổn thương với T1 N{c['id_T1']:02d} — khối u được khoanh trong NLSTSeg ở lần chụp sau"
+                   for c in tt['cap'] if c['id_T1'] in dc1}
+            out += [muc(d0, 'T0', tt, dc0), muc(d1, 'T1', tt, dc1)]
+        elif a[0] == 'don':
+            out.append(muc(Path(a[1]), 'T0')); a = a[2:]
+        else:
+            raise SystemExit(f'không hiểu tham số {a[0]}')
+    json.dump(out, open('/home/claude/lung-cancer-ai/frontend/src/ket_qua_nhung.json', 'w'), ensure_ascii=False)
+    print('ghi', len(out), 'lần chụp')
