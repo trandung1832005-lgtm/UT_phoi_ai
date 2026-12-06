@@ -1,0 +1,16 @@
+# Cùng hệ thư viện với ô 1 của ut_phoi.py
+torch>=2.1
+monai[nibabel,skimage]>=1.3
+SimpleITK>=2.3
+pydicom>=2.4
+highdicom>=0.22
+lungmask>=0.2.20
+idc-index>=0.5
+numpy
+scipy
+scikit-image
+Pillow
+fastapi>=0.110
+uvicorn[standard]>=0.27
+python-multipart>=0.0.9
+pydantic>=2
