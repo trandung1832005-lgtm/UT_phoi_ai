@@ -17,6 +17,26 @@ DICH_MM = 5.0
 IOU_TB_TOI_THIEU = 0.48
 TRONG_PHOI_TOI_THIEU = 0.8
 TY_LE_VO_TOI_DA = 0.10      # xem ung_vien.nhanh_toa_ra — đặt sau khi kiểm định (README)
+# Sửa 12/2026 (khối u ác tập test bị loại nhầm):
+#  - Lớp vỏ nhiều mô đặc cũng là đặc điểm của khối u có TUA GAI. Chỉ dùng tiêu chí vỏ khi mô hình KHÔNG khoanh lại chắc vùng
+#    đó ở mọi lần dịch khối (độ trùng NHỎ NHẤT < 0,5 = có ít nhất một lần dịch mô hình khoanh lệch quá nửa). Chỗ mạch máu chia
+#    nhánh của BN 100002 có độ trùng nhỏ nhất 0,32–0,41 nên vẫn bị loại.
+#  - "Trong nhu mô" đo trên mặt nạ phổi đã ĐÓNG 10 mm trên từng lát trục (phoi_dong): mặt nạ phổi không chứa khối u sát màng
+#    phổi/rốn phổi (khối u tạo chỗ lõm), đóng 10 mm lấp lại chỗ lõm đó mà vẫn để ngoài trung thất.
+IOU_MIN_VAT_THE_RIENG = 0.5
+DONG_PHOI_MM = 10.0
+
+
+def phoi_dong(phoi_zyx, sp_xy_mm, r_mm=DONG_PHOI_MM):
+    """Mặt nạ phổi (z, y, x) đóng hình thái 2D bán kính r_mm trên từng lát trục rồi lấp lỗ."""
+    r = max(1, int(round(r_mm / sp_xy_mm)))
+    yy, xx = np.ogrid[-r:r + 1, -r:r + 1]; dia = (yy ** 2 + xx ** 2) <= r * r
+    out = np.zeros(phoi_zyx.shape, bool)
+    for k, s in enumerate(phoi_zyx):
+        if s.any():
+            p = np.pad(s.astype(bool), r + 1)
+            out[k] = ndimage.binary_fill_holes(ndimage.binary_closing(p, dia))[r + 1:-r - 1, r + 1:-r - 1]
+    return out
 
 
 def _mat_na(cat_khoi, khoanh, c, sp):
@@ -60,7 +80,7 @@ def quyet_dinh(od, trong_phoi, vo):
         return "dịch tâm khối thì mô hình không khoanh lại được — không phải vật thể riêng"
     if od[0] < IOU_TB_TOI_THIEU:
         return f"vùng khoanh trôi theo khối khi dịch 5 mm (độ trùng TB {od[0]:.2f} < {IOU_TB_TOI_THIEU}) — đặc điểm của mạch máu/phế quản"
-    if vo is not None and vo["ty_le_vo"] > TY_LE_VO_TOI_DA:
+    if vo is not None and vo["ty_le_vo"] > TY_LE_VO_TOI_DA and od[1] < IOU_MIN_VAT_THE_RIENG:
         return (f"có {vo['so_nhanh']} nhánh mô đặc to tỏa ra (mô đặc chiếm {vo['ty_le_vo']:.0%} lớp vỏ 3–7 mm quanh vùng, > {TY_LE_VO_TOI_DA:.0%})"
                 " — đặc điểm của chỗ mạch máu chia nhánh")
     return ""

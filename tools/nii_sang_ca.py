@@ -23,10 +23,32 @@ def doc_nii(p):
     return a, srow
 
 
+def mat_na_phoi_hu(ct_zyx):
+    """Phổi theo HU (khi không có mặt nạ): khí < −320 HU, bỏ khí ngoài cơ thể (chạm mép ảnh trên từng lát), giữ 2 khối lớn nhất."""
+    from scipy import ndimage
+    khi = ct_zyx < -320
+    trong = np.zeros_like(khi)
+    for k, s in enumerate(khi):
+        lb, n = ndimage.label(s)
+        if n:
+            mep = set(np.unique(np.concatenate([lb[0], lb[-1], lb[:, 0], lb[:, -1]]))) - {0}
+            trong[k] = s & ~np.isin(lb, list(mep))
+    lb, n = ndimage.label(trong)
+    if not n: return trong
+    c = np.bincount(lb.ravel()); c[0] = 0
+    giu = [i for i in np.argsort(c)[::-1][:2] if c[i] > 0.1 * c.max()]
+    return np.isin(lb, giu)
+
+
 if __name__ == '__main__':
     goc, pid, ra = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]); ra.mkdir(parents=True, exist_ok=True)
-    ct, A = doc_nii(goc / f'{pid}_ct.nii.gz'); lung, A2 = doc_nii(goc / f'{pid}_lung.nii.gz'); agr, A3 = doc_nii(goc / f'{pid}_agree.nii.gz')
-    assert ct.shape == lung.shape == agr.shape and np.allclose(A, A2) and np.allclose(A, A3), 'ba file không cùng lưới'
+    ct, A = doc_nii(goc / f'{pid}_ct.nii.gz')
+    if (goc / f'{pid}_lung.nii.gz').exists():
+        lung, A2 = doc_nii(goc / f'{pid}_lung.nii.gz'); agr, A3 = doc_nii(goc / f'{pid}_agree.nii.gz')
+        assert ct.shape == lung.shape == agr.shape and np.allclose(A, A2) and np.allclose(A, A3), 'ba file không cùng lưới'
+    else:                                                                              # GD2: không có mặt nạ đi kèm → phổi theo HU
+        lung = mat_na_phoi_hu(ct); agr = np.zeros(ct.shape, np.uint8); A2 = A
+        print(f'không có mặt nạ phổi đi kèm — tách phổi theo HU: {int(lung.sum())} voxel')
     M = A[:, :3].copy(); o = A[:, 3].copy()
     assert np.allclose(M, np.diag(np.diag(M)), atol=1e-6), 'affine có xoay — chưa hỗ trợ'
     M = np.diag([-1.0, -1.0, 1.0]) @ M; o = np.diag([-1.0, -1.0, 1.0]) @ o          # RAS → LPS

@@ -13,7 +13,8 @@ const TEN_KQ: Record<string, string> = {
 };
 const pct = (p: number) => (p * 100).toFixed(p < 0.01 ? 2 : 1).replace('.', ',') + '%';
 
-export function TapTestPanel({ ds, chiKhoi, onToi }: { ds: NotTest[]; chiKhoi: boolean; onToi: (t: NotTest) => void }) {
+export function TapTestPanel({ ds, chiKhoi, onToi, khoi }: { ds: NotTest[]; chiKhoi: boolean; onToi: (t: NotTest) => void;
+  /** nốt (mã nodule + ngày) → tên nút khối 64 mm của bệnh nhân này, nếu có */ khoi?: Map<string, string> }) {
   const dung = ds.filter(t => t.dung).length, tren = ds.filter(t => t.tren_anh), tim = tren.filter(t => t.not_id != null).length;
   const khoanh = tren.filter(t => t.not_id != null || t.bi_loai).length;
   return (
@@ -30,13 +31,13 @@ export function TapTestPanel({ ds, chiKhoi, onToi }: { ds: NotTest[]; chiKhoi: b
       <table className="bang">
         <thead><tr><th>#</th><th>Ngày chụp</th><th>Thực tế</th><th>Mô hình (ô 10)</th><th>Kết quả</th>{!chiKhoi && <th>Quét phổi</th>}</tr></thead>
         <tbody>{ds.map(t => (
-          <tr key={t.id} className={t.tren_anh ? '' : 'mo'} onClick={() => t.tren_anh && onToi(t)} title={t.ly_do_khong_tren_anh ?? `${t.nodule} · ${t.vi_tri ?? ''}`}>
+          <tr key={t.id} className={t.tren_anh || khoi?.has(t.nodule + t.ngay) ? '' : 'mo'} onClick={() => (t.tren_anh || khoi?.has(t.nodule + t.ngay)) && onToi(t)} title={t.ly_do_khong_tren_anh ?? `${t.nodule} · ${t.vi_tri ?? ''}`}>
             <td>T{t.id}</td>
             <td>{fmtNgay(t.ngay)}</td>
             <td className={t.y ? 'tc-ac' : 'tc-lanh'}><b>{t.y ? 'Ác tính' : 'Lành tính'}</b></td>
             <td><span className={t.du_doan === 'ac_tinh' ? 'tc-ac' : 'tc-lanh'}>{t.du_doan === 'ac_tinh' ? 'Ác' : 'Lành'}</span><small> · p {pct(t.p)}</small></td>
             <td title={TEN_KQ[t.ket_qua]}><span className={'kq ' + (t.dung ? 'dung' : 'sai')}>{t.dung ? '✓ Đúng' : '✗ Sai'}</span><small> {t.ket_qua}</small></td>
-            {!chiKhoi && <td>{!t.tren_anh ? <small className="mo-chu">không có ảnh</small>
+            {!chiKhoi && <td>{!t.tren_anh ? (khoi?.has(t.nodule + t.ngay) ? <span className="tim">xem khối {khoi.get(t.nodule + t.ngay)}</span> : <small className="mo-chu">không có ảnh</small>)
               : t.not_id != null ? <b className="tim">N{String(t.not_id).padStart(2, '0')}</b>
               : t.bi_loai ? <span className="bi-loc" title={'Mô hình có khoanh vùng này nhưng bộ lọc mạch máu đã loại: ' + t.bi_loai}>khoanh được · bị lọc</span>
               : <span className="bo-sot" title="Mô hình không khoanh được vùng nào ở vị trí này">bỏ sót</span>}</td>}

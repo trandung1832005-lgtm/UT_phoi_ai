@@ -111,9 +111,9 @@ def _do_hai_tang(anh, phoi, mh, ns, model, DEV, ghi, bao):
                         hu_tb=float(hu.mean()), hu_min=float(hu.min()), hu_max=float(hu.max()),
                         p_tho=x["p_tho"], p_hieu_chuan=mh.hieu_chuan(x["p_tho"]), diem_pd=x["diem_pd"]))
     # Bước 3 — loại mạch máu / phế quản / rốn phổi (backend/on_dinh.py):
-    #   (a) vùng phải nằm ≥ 80% trong nhu mô phổi (mặt nạ phổi không dãn);
+    #   (a) vùng phải nằm ≥ 80% trong nhu mô phổi (mặt nạ phổi đóng 10 mm trên từng lát trục — xem on_dinh.phoi_dong);
     #   (b) vùng phải ỔN ĐỊNH: dịch tâm khối ±5 mm theo từng trục, mô hình vẫn khoanh lại đúng vùng đó.
-    from .on_dinh import do_on_dinh, quyet_dinh
+    from .on_dinh import do_on_dinh, quyet_dinh, phoi_dong
     from .ung_vien import nhanh_toa_ra
 
     def _cat(c):
@@ -128,10 +128,12 @@ def _do_hai_tang(anh, phoi, mh, ns, model, DEV, ghi, bao):
         return np.ascontiguousarray(np.transpose(lg, (2, 1, 0))) if config.THU_TU_TRUC_KHOI == "zyx" else lg
 
     hu_lv, giu_lai = anh * (HU1 - HU0) + HU0, []
+    # lưới làm việc (x, y, z) → đóng trên từng lát trục (z)
+    phoi_d = np.transpose(phoi_dong(np.transpose(phoi, (2, 1, 0)), float(SP[0])), (2, 1, 0))
     for i, d in enumerate(ung):
         bao(0.85 + 0.05 * (i + 1) / max(len(ung), 1), f"Kiểm tra vùng {i + 1}/{len(ung)}: ổn định + nhánh tỏa ra")
         mm = np.zeros(anh.shape, bool); mm[d["sl"]] = d["m"]
-        trong = float((d["m"] & phoi[d["sl"]]).sum() / max(d["m"].sum(), 1))
+        trong = float((d["m"] & phoi_d[d["sl"]]).sum() / max(d["m"].sum(), 1))
         od = do_on_dinh(_cat, _khoanh, d["tam"], SP)
         vo = nhanh_toa_ra(hu_lv, phoi, mm, SP)
         ly = quyet_dinh(od, trong, vo)

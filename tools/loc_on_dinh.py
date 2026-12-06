@@ -7,7 +7,7 @@ from scipy import ndimage
 sys.path.insert(0, '/home/claude/lung-cancer-ai')
 from backend import chay_numpy as cn
 from backend.model_loader import thuc_thi
-from backend.on_dinh import do_on_dinh, quyet_dinh
+from backend.on_dinh import do_on_dinh, quyet_dinh, phoi_dong
 from backend.ung_vien import dac_trung_hinh_dang, nhanh_toa_ra
 d = Path(sys.argv[1]); tho = d / 'hai_tang_tho.json'
 if not tho.exists():
@@ -22,6 +22,7 @@ anh = np.load(d / 'anh_lv.npy')
 k = json.load(open(tho)); hh = json.load(open(d / 'hinh_hoc.json'))
 nx, ny, nz = hh['dims']; spg = hh['spacing'][::-1]
 ct = np.fromfile(d / 'ct_hu_i16.raw', '<i2').reshape(nz, ny, nx).astype(np.float32); th = np.fromfile(d / 'thuy_u8.raw', np.uint8).reshape(nz, ny, nx)
+th_dong = phoi_dong(th > 0, hh['spacing'][0])
 cat = lambda c: cn.khoi_1mm(anh, c, 64, tuple(SP))
 kh = lambda b: mang.logit_mat_na(b, SPN)
 f_dem = d / 'on_dinh_cache.json'
@@ -36,7 +37,7 @@ for n in k['nots']:
     m = np.zeros(nx * ny * nz, bool); m[n['voxel_goc']] = True; m = m.reshape(nz, ny, nx)
     f = dac_trung_hinh_dang(np.clip(ct, -1000, 400), th, m, spg) or {}
     vo = nhanh_toa_ra(ct, th, m, spg)
-    trong = f.get('trong_phoi', 0.0)
+    trong = round(float(th_dong[m].mean()), 3) if m.any() else 0.0
     n['on_dinh'] = None if od is None else dict(iou_tb=round(od[0], 3), iou_min=round(od[1], 3)); n['trong_phoi'] = trong; n['vo'] = vo
     ly = quyet_dinh(od, trong, vo)
     (loai if ly else giu).append(dict(n, ly_do_loai=ly))

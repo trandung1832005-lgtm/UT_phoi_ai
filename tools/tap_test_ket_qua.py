@@ -45,10 +45,14 @@ if sys.argv[1] == 'ct':
         ben = 'Phổi trái' if trai else 'Phổi phải'
         return ben, f"{ben} · {'vùng trên' if f > 2 / 3 else 'vùng giữa' if f > 1 / 3 else 'vùng dưới'}"
 
-    kq = nhung_ca.muc(d, 'T0')
+    import os
+    MOC = os.environ.get('MOC', 'T0'); TTJ = os.environ.get('TT')                      # hai lần chụp: MOC=T0|T1, TT=<thu_muc_T1>/tien_trien.json
+    kq = nhung_ca.muc(d, MOC, json.load(open(TTJ)) if TTJ else None)
     kq['ghi_chu'] = [g for g in kq['ghi_chu'] if 'TotalSegmentator' not in g] + [
-        'Ảnh: CT của bệnh nhân tập test lấy từ processed/gd1 (cùng lần chụp với nốt LUNA25 của tập test; tọa độ nốt khớp vùng bác sĩ khoanh). '
-        'GD1 không chia thùy nên vị trí ghi theo phổi phải/trái và vùng trên/giữa/dưới.', GHI_TEST]
+        ('Ảnh: CT của bệnh nhân tập test lấy từ processed/gd1 (cùng lần chụp với nốt LUNA25 của tập test; tọa độ nốt khớp vùng bác sĩ khoanh). '
+         if agr.any() else 'Ảnh: CT từ processed/gd2 — đúng series LUNA25 đã đánh dấu nốt của tập test (đuôi SeriesInstanceUID trùng tên tệp); '
+         'mặt nạ phổi tách theo HU vì GD2 không có mặt nạ đi kèm. ')
+        + 'GD1/GD2 không chia thùy nên vị trí ghi theo phổi phải/trái và vùng trên/giữa/dưới.', GHI_TEST]
     for n in kq['nots']:
         ben, n['thuy'] = vi_tri(np.array(n['tam_lps'])); n['phoi'] = ben.split()[-1].capitalize()
         n['doi_chieu'] = None
@@ -79,10 +83,11 @@ if sys.argv[1] == 'ct':
             hu = float(ct[sl].mean())
             if ids.size:
                 comp = int(np.bincount(ids).argmax()); tren_anh = True; ly_do = ''
-            elif hu > -600:
+            elif not agr.any() and hh.get('ngay') == x['ngay']:                  # GD2: không có vùng bác sĩ khoanh, nhưng đúng series/ngày của nốt
                 tren_anh = True; ly_do = ''
-            else:
-                ly_do = f'tọa độ rơi vào nhu mô khí (HU trung bình {hu:.0f}) — nốt thuộc lần chụp khác ({x["ngay"]})'
+            else:                                                                  # không trùng vùng bác sĩ khoanh nào → không chắc nằm trên ảnh này
+                ly_do = (f'tọa độ không trùng vùng bác sĩ khoanh nào trên ảnh này (HU tại đó {hu:.0f}) — '
+                         f'nhiều khả năng nốt thuộc lần chụp khác ({x["ngay"]})')
         t.update(tren_anh=tren_anh, ly_do_khong_tren_anh=ly_do or None)
         if tren_anh:
             if comp:
@@ -120,6 +125,15 @@ if sys.argv[1] == 'ct':
         if n.get('doi_chieu') is None:
             n['doi_chieu'] = 'Không phải nốt nào của tập test (tập test chỉ chứa các nốt có nhãn; nốt này có thể là phát hiện sai hoặc nốt không được gán nhãn).'
             n['the_dc'] = 'ngoài tập test'; n['dc_khop'] = False
+    import os
+    if os.environ.get('CHI_TREN_ANH', '1') == '1':                                    # theo yêu cầu: chỉ giữ nốt có trên ảnh này
+        kq['so_not_test_an'] = sum(not t['tren_anh'] for t in tt)
+        tt = [t for t in tt if t['tren_anh']]
+        for i, t in enumerate(tt, 1):
+            for n in kq['nots']:
+                if n.get('the_dc') == f"tập test T{t['id']} · {'ác' if t['y'] else 'lành'}":
+                    n['the_dc'] = f"tập test T{i} · {'ác' if t['y'] else 'lành'}"; n['doi_chieu'] = n['doi_chieu'].replace(f"nốt T{t['id']} ", f"nốt T{i} ")
+            t['id'] = i
     kq['tap_test'] = tt
     kq.pop('tham_chieu', None)
     # mọi vùng mô hình đã khoanh nhưng bộ lọc mạch máu loại — để trang hiện được (mặc định ẩn), không chọn theo nhãn
@@ -142,6 +156,7 @@ else:                                                                           
     from png16 import ma_hoa
     import hashlib
     f, pid, pq, ra = sys.argv[2], sys.argv[3], sys.argv[4], Path(sys.argv[5])
+    TIEN_TO = sys.argv[6] if len(sys.argv) > 6 else 'N'                        # 'K' = khối thêm cho bệnh nhân đã có CT đầy đủ
     z = np.load(f); L = doc(pq)
     lan = []
     for j, (a, idx, p, y) in enumerate(zip(z['anh'], z['idx'], z['p'], z['y'])):
@@ -151,13 +166,13 @@ else:                                                                           
         lps = np.array([L['l25_CoordX'][i], L['l25_CoordY'][i], L['l25_CoordZ'][i]], float)
         t.update(tren_anh=True, tam_lps=[round(float(v), 2) for v in lps], vi_tri='tâm khối 64 mm', duong_kinh_mm=None, so_bs=None,
                  not_id=None, kc_mm=None, ly_do_khong_tren_anh=None)
-        moc = ra / f'N{j + 1}'; moc.mkdir(parents=True, exist_ok=True)
+        moc = ra / f'{TIEN_TO}{j + 1}'; moc.mkdir(parents=True, exist_ok=True)
         hu = np.asarray(a, np.int16)                                               # (z, y, x) 1 mm — đúng giá trị HU trong cache
         png = ma_hoa(hu)
         open(moc / 'anh_00.png', 'wb').write(png)
         hh = dict(dims=[64, 64, 64], spacing=[1.0, 1.0, 1.0], origin=[round(float(v - 31.5), 2) for v in lps], direction=[1, 0, 0, 0, 1, 0, 0, 0, 1],
                   series=f'luna25-{pid}-{i}', study=f'luna25-{pid}', ngay=x['ngay'], patient=pid)
-        kq = dict(series=hh['series'], study=hh['study'], ngay=x['ngay'], moc=f'N{j + 1}', checkpoint='dn_day_du.pt', sha256='', cach_chay='khối 64³ của ô 10',
+        kq = dict(series=hh['series'], study=hh['study'], ngay=x['ngay'], moc=f'{TIEN_TO}{j + 1}', checkpoint='dn_day_du.pt', sha256='', cach_chay='khối 64³ của ô 10',
                   so_de_xuat=0, so_mo_hinh_khoanh=0, thoi_gian_s=0, tong_quan=dict(tong=0, ac=0, lanh=0, chua_xac_dinh=0, phan_doan_thanh_cong=0),
                   nots=[], da_loai=[], tap_test=[t], chi_khoi=True,
                   ghi_chu=['Bệnh nhân này không có CT đầy đủ trên Drive: trang hiện đúng khối 64 × 64 × 64 mm (1 mm/voxel) quanh nốt mà ô 10 đã chấm điểm, '
@@ -166,4 +181,4 @@ else:                                                                           
         json.dump(dict(hinh_hoc=hh, anh=[dict(ten='anh_00.png', lat_dau=0, so_lat=64, bytes=len(png), sha256=hashlib.sha256(png).hexdigest())]),
                   open(moc / 'muc_luc.json', 'w'), ensure_ascii=False, indent=1)
         lan.append(t)
-        print(pid, f'N{j + 1}', t['ngay'], t['nhan'], t['p'], t['ket_qua'])
+        print(pid, f'{TIEN_TO}{j + 1}', t['ngay'], t['nhan'], t['p'], t['ket_qua'])

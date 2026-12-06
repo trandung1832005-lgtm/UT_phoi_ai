@@ -93,6 +93,8 @@ export default function TrialPage() {
     return new LabelVolume(ca.vol.dims, d);
   }, [kqn, ca, hienLoai]);
   const dungAI = lop === 'ai' && !!labAI;
+  /** khối 64 mm (K1, K2…) của bệnh nhân đang mở: mã nốt + ngày → tên nút */
+  const khoiCua = useMemo(() => new Map((bnDang?.lan_chup ?? []).filter(l => l.chi_khoi && l.khoa_not).map(l => [l.khoa_not!, l.moc] as [string, string])), [bnDang]);
 
   const datLai = useCallback((v: Volume | null = vol) => {
     if (!v) return;
@@ -261,7 +263,7 @@ export default function TrialPage() {
                 <p>Ảnh CT gốc và kết quả mô hình đã lưu sẵn trong cơ sở dữ liệu của trang. Bấm một bệnh nhân để mở — không cần chọn thư mục.</p></div></div>
               {ban && dangMo && <div className="canh-box">{ban}</div>}
               {loi && cheDo === 'csdl' && <div className="loi-box">{loi}</div>}
-              <DanhSachBenhNhan ds={csdl.ds} tt={csdl.tt} dangMo={dangMo} onMo={moBN} />
+              <DanhSachBenhNhan ds={csdl.ds} tt={csdl.tt} dangMo={dangMo} onMo={moBN} ghiChu={csdl.ghiChu} />
             </section>
             <section className={'cn tha' + (keo ? ' keo' : '')} onClick={() => !dangMo && thuMuc.current?.click()}>
               <div className="cn-h"><span className="so">2</span><div><h2>Bệnh nhân mới</h2>
@@ -281,7 +283,7 @@ export default function TrialPage() {
         <div className="scroll">
           {ban && (vol || dangMo) && <div className="canh-box">{ban}</div>}
           {loi && vol && <div className="loi-box" onClick={() => setLoi(null)}>{loi}</div>}
-          {tab === 'bn' && <DanhSachBenhNhan ds={csdl.ds} tt={csdl.tt} dangMo={dangMo} onMo={moBN} />}
+          {tab === 'bn' && <DanhSachBenhNhan ds={csdl.ds} tt={csdl.tt} dangMo={dangMo} onMo={moBN} ghiChu={csdl.ghiChu} />}
           {tab === 'dl' && bnDang && <div className="card nho">{bnDang.ten} · {bnDang.nguon}. {bnDang.mo_ta} Ảnh lấy từ CSDL của trang, không cần thư mục.</div>}
           {tab === 'dl' && !bnDang && (!studies.length ? <div className="card nho">Chưa mở thư mục.</div> : (<>
             <div className="card nho">{studies.reduce((a, s) => a + s.series.reduce((b, x) => b + x.files.length, 0), 0)} file DICOM ·
@@ -325,7 +327,8 @@ export default function TrialPage() {
             {!bnDang && mocCo.length > 1 && <div className="moc-sw">{mocCo.map(m => (
               <button key={m.se.uid} className={ca.series === m.se.uid ? 'on' : ''} disabled={ca.series === m.se.uid} onClick={() => moCT(m.se, m.st)}>
                 {m.k.moc} · {fmtNgay(m.k.ngay)}<small>{m.k.nots.length} nốt</small></button>))}</div>}
-            {kqn.tap_test && <TapTestPanel ds={kqn.tap_test} chiKhoi={!!kqn.chi_khoi} onToi={t => {
+            {kqn.tap_test && <TapTestPanel ds={kqn.tap_test} chiKhoi={!!kqn.chi_khoi} khoi={khoiCua} onToi={t => {
+              if (!t.tren_anh && bnDang && khoiCua.has(t.nodule + t.ngay)) { const m = khoiCua.get(t.nodule + t.ngay); moBN(bnDang, bnDang.lan_chup.findIndex(l => l.moc === m)); return; }
               const v = t.vung_loai_id != null ? kqn.vung_loai?.find(x => x.id === t.vung_loai_id) : undefined;
               if (t.not_id != null) { setLop('ai'); chon(t.not_id); }
               else if (v) { setLop('ai'); setHienLoai(true); setToggles(o => ({ ...o, seg: true, bbox: true, labels: true })); setSel(v.id); setCross(v.tam_lps); setFocus(bon(v.tam_lps)); }
