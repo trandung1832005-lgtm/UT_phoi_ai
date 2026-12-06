@@ -58,11 +58,20 @@ if sys.argv[1] == 'ct':
     tho = json.load(open(d / 'hai_tang_tho.json'))['nots']
     ds = json.load(open(tj))[pid]
     tt = []
+    # lần chụp của ảnh này = ngày của nốt có tọa độ trùng vùng bác sĩ khoanh (agree) trên ảnh; nốt ngày khác thuộc lần chụp khác
+    def co_agree(x):
+        k3 = np.round(((np.array(x['lps']) - o) / sp)[::-1]).astype(int)
+        if not (np.all(k3 >= 0) and np.all(k3 < [nz, ny, nx])): return False
+        r = np.ceil(6 / sp).astype(int)
+        return bool((lab[tuple(slice(max(c - rr, 0), c + rr + 1) for c, rr in zip(k3, r[::-1]))] > 0).any())
+    ngay_khop = {x['ngay'] for x in ds if co_agree(x)}
     for i, x in enumerate(sorted(ds, key=lambda x: (x['ngay'], x['idx'])), 1):
         t = mot_not(x, i)
         lps = np.array(x['lps']); ijk = (lps - o) / sp; k3 = np.round(ijk[::-1]).astype(int)
         trong = bool(np.all(k3 >= 0) and np.all(k3 < [nz, ny, nx]))
         tren_anh, comp, ly_do = False, 0, 'tọa độ nằm ngoài ảnh CT này'
+        if ngay_khop and x['ngay'] not in ngay_khop:
+            trong = False; ly_do = f'nốt thuộc lần chụp ngày {x["ngay"]}, khác lần chụp của ảnh này ({", ".join(sorted(ngay_khop))})'
         if trong:
             r = np.ceil(6 / sp).astype(int)                                       # tìm vùng bác sĩ khoanh trong 6 mm quanh tọa độ
             sl = tuple(slice(max(c - rr, 0), c + rr + 1) for c, rr in zip(k3, r[::-1]))
@@ -98,7 +107,7 @@ if sys.argv[1] == 'ct':
                     if n['id'] in loai_:
                         kc = float(np.linalg.norm(np.array(n['tam_lps']) - tam))
                         if (flat and flat.intersection(n['voxel_goc'])) or kc <= max(8.0, n['duong_kinh_mm'] / 2):
-                            t['bi_loai'] = loai_[n['id']]; break
+                            t['bi_loai'] = loai_[n['id']]; t['vung_loai_id'] = 100 + n['id']; break
             t['kc_mm'] = None if gan else (round(min(float(np.linalg.norm(np.array(n['tam_lps']) - tam)) for n in kq['nots']), 1) if kq['nots'] else None)
             if gan:
                 n = next(n for n in kq['nots'] if n['id'] == gan[0])
@@ -113,6 +122,11 @@ if sys.argv[1] == 'ct':
             n['the_dc'] = 'ngoài tập test'; n['dc_khop'] = False
     kq['tap_test'] = tt
     kq.pop('tham_chieu', None)
+    # mọi vùng mô hình đã khoanh nhưng bộ lọc mạch máu loại — để trang hiện được (mặc định ẩn), không chọn theo nhãn
+    loai_ = {x['id_goc']: x['ly_do'] for x in kq['da_loai']}
+    kq['vung_loai'] = [dict(id=100 + n['id'], id_goc=n['id'], tam_lps=n['tam_lps'], duong_kinh_mm=n['duong_kinh_mm'], p_tho=n['p_tho'],
+                            ly_do=loai_[n['id']], vi_tri=vi_tri(np.array(n['tam_lps']))[1], voxel_goc=n['voxel_goc'])
+                       for n in tho if n['id'] in loai_]
     ngay_anh = next((t['ngay'] for t in tt if t['tren_anh'] and t.get('so_bs')), None)        # ngày của lần chụp này = ngày nốt khớp vùng bác sĩ khoanh
     if ngay_anh and not hh.get('ngay'):
         hh['ngay'] = ngay_anh; kq['ngay'] = ngay_anh

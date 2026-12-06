@@ -26,7 +26,8 @@ for pid in pids:
                     'nhan_moc': (f"{'ác' if tt[0]['y'] else 'lành'} · p {tt[0]['p'] * 100:.1f}% · {'đúng' if tt[0]['dung'] else 'SAI'}".replace('.', ',')
                                  if kq.get('chi_khoi') and tt else None),
                     'tap_test': {'tong': len(tt), 'ac': sum(t['y'] for t in tt), 'lanh': sum(1 - t['y'] for t in tt), 'dung': sum(t['dung'] for t in tt),
-                                 'tren_anh': len(tren), 'tim_thay': sum(t.get('not_id') is not None for t in tren)}})
+                                 'tren_anh': len(tren), 'tim_thay': sum(t.get('not_id') is not None for t in tren),
+                                 'khoanh': sum(t.get('not_id') is not None or bool(t.get('bi_loai')) for t in tren)}})
     chi_khoi = all(l['chi_khoi'] for l in lan)
     tren = [t for t in tat_ca if t['tren_anh']]
     co_ac = any(t['y'] for t in tat_ca)
@@ -36,6 +37,7 @@ for pid in pids:
                           'CT đầy đủ từ processed/gd1 (một lần chụp); nốt của tập test ở lần chụp khác vẫn được liệt kê.'),
                 'test': {'tong': len(tat_ca), 'ac': sum(t['y'] for t in tat_ca), 'lanh': sum(1 - t['y'] for t in tat_ca),
                          'dung': sum(t['dung'] for t in tat_ca), 'tren_anh': len(tren), 'tim_thay': sum(t.get('not_id') is not None for t in tren),
+                         'khoanh': sum(t.get('not_id') is not None or bool(t.get('bi_loai')) for t in tren),
                          'chi_khoi': chi_khoi},
                 'lan_chup': lan})
 print(json.dumps(out, ensure_ascii=False))

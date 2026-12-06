@@ -26,7 +26,9 @@ const laPhoi = (s: string) => /lung|lobe/i.test(s);
 type KQN = { series: string; study: string; ngay: string; moc: string; checkpoint: string; sha256: string; cach_chay: string;
   so_de_xuat: number; so_mo_hinh_khoanh: number; thoi_gian_s: number; da_loai: { id_goc: number; thuy: string | null; ly_do: string }[]; tong_quan: KetQua['tong_quan']; nots: NotNhung[]; ghi_chu: string[];
   /** Chỉ có ở bệnh nhân tập test: từng nốt của tập test — nhãn thật, xác suất ô 10, trang quét phổi có tìm ra không. */
-  tap_test?: NotTest[]; chi_khoi?: boolean };
+  tap_test?: NotTest[]; chi_khoi?: boolean;
+  /** Vùng mô hình đã khoanh nhưng bộ lọc mạch máu loại (hiện khi bật "Hiện vùng bị lọc"). */
+  vung_loai?: { id: number; id_goc: number; tam_lps: Vec3; duong_kinh_mm: number; p_tho: number; ly_do: string; vi_tri: string; voxel_goc: number[] }[] };
 const DS_KQ = (KQ_NHUNG as unknown as KQN[]);
 
 async function layTuDrop(dt: DataTransfer): Promise<File[]> {
@@ -73,6 +75,7 @@ export default function TrialPage() {
   const [bnDang, setBnDang] = useState<BenhNhan | null>(null);
   const [kqRieng, setKqRieng] = useState<KQN | null>(null);
   const [dangMo, setDangMo] = useState<string | null>(null);
+  const [hienLoai, setHienLoai] = useState(false);
   const csdl = useCSDL();
   const thuMuc = useRef<HTMLInputElement>(null);
   const R = useMemo(() => eulerToMatrix(rot.x, rot.y, rot.z), [rot]);
@@ -85,9 +88,10 @@ export default function TrialPage() {
   const labAI = useMemo(() => {
     if (!kqn || !ca) return null;
     const d = new Uint16Array(ca.vol.data.length);
+    if (hienLoai) for (const v of kqn.vung_loai ?? []) for (const q of v.voxel_goc) if (!d[q]) d[q] = v.id;
     for (const n of kqn.nots) for (const q of n.voxel_goc) d[q] = n.id;
     return new LabelVolume(ca.vol.dims, d);
-  }, [kqn, ca]);
+  }, [kqn, ca, hienLoai]);
   const dungAI = lop === 'ai' && !!labAI;
 
   const datLai = useCallback((v: Volume | null = vol) => {
@@ -151,6 +155,8 @@ export default function TrialPage() {
   const nhan = useMemo(() => {
     const m = new Map<number, NhanHienThi>();
     if (dungAI && aiKq) {
+      if (hienLoai) for (const v of kqn?.vung_loai ?? []) m.set(v.id, { mau: [150, 150, 160], dong1: `#${String(v.id_goc).padStart(2, '0')} bị lọc`,
+        dong2: sel === v.id ? `Ø ${v.duong_kinh_mm.toFixed(1)} mm · p ${(v.p_tho * 100).toFixed(0)}%` : undefined });
       for (const n of aiKq.nots) m.set(n.id, { mau: MAU_PL[n.phan_loai], dong1: `N${String(n.id).padStart(2, '0')}  ${TEN_PL[n.phan_loai]} ${(xacSuat(n) * 100).toFixed(0)}%`,
         dong2: `Ø ${n.duong_kinh_mm.toFixed(1)} mm${n.tt ? ` · 1 năm: ${n.tt.V_du_doan.toFixed(0)} mm³` : ''}` });
       return m;
@@ -164,10 +170,12 @@ export default function TrialPage() {
         : { mau: s.mau, dong1: s.nhan, dong2: `${(s.soVoxel * vox / 1000).toFixed(1)} mL` });
     }
     return m;
-  }, [seg, hien, ca, dungAI, aiKq]);
+  }, [seg, hien, ca, dungAI, aiKq, hienLoai, kqn, sel]);
 
   const chon = useCallback((so: number) => {
     if (dungAI && aiKq) {
+      const v = kqn?.vung_loai?.find(x => x.id === so);
+      if (v) { setSel(so); setCross(v.tam_lps); setFocus(bon(v.tam_lps)); return; }
       const n = aiKq.nots.find(x => x.id === so); if (!n) return;
       setSel(so); setCross(n.tam_lps); setFocus(bon(n.tam_lps)); setZoom(z => ({ ...z, detail: 1 })); setTab('ai'); return;
     }
@@ -175,12 +183,12 @@ export default function TrialPage() {
     let t = tamSeg.get(so);
     if (!t) { const r = tamNhan(seg.kq.nhan, ca.vol, so); if (!r) return; t = r.tam; setTamSeg(m => new Map(m).set(so, t!)); }
     setSel(so); setCross(t); setFocus(bon(t)); setHien(h => new Set(h).add(so));
-  }, [seg, ca, tamSeg, dungAI, aiKq]);
+  }, [seg, ca, tamSeg, dungAI, aiKq, kqn]);
 
   const vp = (kind: ViewKey) => {
     if (!vol) return null;
     const d = kind === 'detail';
-    const nAI = dungAI && sel != null ? aiKq?.nots?.find(x => x.id === sel) : undefined;
+    const nAI = dungAI && sel != null ? (aiKq?.nots?.find(x => x.id === sel) ?? kqn?.vung_loai?.find(x => x.id === sel)) : undefined;
     const tamChon = nAI ? nAI.tam_lps : sel != null ? tamSeg.get(sel) : undefined;
     return (
       <Viewport key={kind} kind={kind} plane={d ? detailPlane : (kind as PlaneKind)} vol={vol} lab={dungAI ? labAI : lab} R={R}
@@ -196,6 +204,7 @@ export default function TrialPage() {
   };
 
   useEffect(() => {
+    setHienLoai(false);
     if (kqn) { setLop('ai'); setToggles(t => ({ ...t, seg: true, bbox: true, labels: true })); setTab('ai'); setSel(null); }
     const t0 = kqn?.tap_test?.find(t => t.tren_anh && t.tam_lps);
     if (t0?.tam_lps) { setCross(t0.tam_lps); setFocus(bon(t0.tam_lps)); return; }   // bệnh nhân tập test: mở ở nốt của tập test
@@ -317,8 +326,19 @@ export default function TrialPage() {
               <button key={m.se.uid} className={ca.series === m.se.uid ? 'on' : ''} disabled={ca.series === m.se.uid} onClick={() => moCT(m.se, m.st)}>
                 {m.k.moc} · {fmtNgay(m.k.ngay)}<small>{m.k.nots.length} nốt</small></button>))}</div>}
             {kqn.tap_test && <TapTestPanel ds={kqn.tap_test} chiKhoi={!!kqn.chi_khoi} onToi={t => {
-              if (t.not_id != null) { setLop('ai'); chon(t.not_id); } else if (t.tam_lps) { setSel(null); setCross(t.tam_lps); setFocus(bon(t.tam_lps)); }
+              const v = t.vung_loai_id != null ? kqn.vung_loai?.find(x => x.id === t.vung_loai_id) : undefined;
+              if (t.not_id != null) { setLop('ai'); chon(t.not_id); }
+              else if (v) { setLop('ai'); setHienLoai(true); setToggles(o => ({ ...o, seg: true, bbox: true, labels: true })); setSel(v.id); setCross(v.tam_lps); setFocus(bon(v.tam_lps)); }
+              else if (t.tam_lps) { setSel(null); setCross(t.tam_lps); setFocus(bon(t.tam_lps)); }
             }} />}
+            {!!kqn.vung_loai?.length && <div className="hang2 loai-sw">
+              <button className={'chip' + (hienLoai ? ' on' : '')} onClick={() => setHienLoai(h => !h)}>
+                {hienLoai ? 'Ẩn' : 'Hiện'} {kqn.vung_loai.length} vùng mô hình khoanh nhưng bộ lọc mạch máu đã loại</button></div>}
+            {sel != null && kqn.vung_loai?.find(x => x.id === sel) && (() => { const v = kqn.vung_loai!.find(x => x.id === sel)!; return (
+              <div className="card vung-loc"><div className="card-h">VÙNG #{String(v.id_goc).padStart(2, '0')} — MÔ HÌNH KHOANH, BỘ LỌC ĐÃ LOẠI</div>
+                <div className="nho">{v.vi_tri} · Ø {v.duong_kinh_mm.toFixed(1).replace('.', ',')} mm · xác suất ác mô hình tính trên trang {(v.p_tho * 100).toFixed(1).replace('.', ',')}%</div>
+                <div className="canh">Lý do bộ lọc loại: {v.ly_do}</div>
+                <div className="nho">Bộ lọc này do trang thêm vào để không báo nhầm mạch máu, không phải một phần của mô hình.</div></div>); })()}
             {kqn.chi_khoi ? <div className="card nho">Bệnh nhân này không có CT đầy đủ: ảnh là khối 64 × 64 × 64 mm quanh nốt mà ô 10 đã chấm điểm
               (giá trị HU gốc từ cache <code>luna25_iso64.npy</code>, 1 mm/voxel). Nốt nằm ở tâm khối (giao điểm hai đường chữ thập).
               Không có cả lá phổi nên trang không chạy bước quét tìm nốt cho bệnh nhân này.</div> : (<>

@@ -21,7 +21,7 @@ export type LanChup = {
 export type BenhNhan = { ma: string; ten: string; nguon: string; nhom: 'test' | 'vi_du'; nhan_bn: string; mo_ta: string; lan_chup: LanChup[];
   tuoi?: number | null; gioi?: string | null;
   /** Mọi nốt của bệnh nhân trong tập test (kể cả nốt ở lần chụp không có ảnh). */
-  test?: { tong: number; ac: number; lanh: number; dung: number; tren_anh: number; tim_thay: number; chi_khoi: boolean } | null };
+  test?: { tong: number; ac: number; lanh: number; dung: number; tren_anh: number; tim_thay: number; khoanh?: number; chi_khoi: boolean } | null };
 
 export const TEN_NHAN_BN: Record<string, string> = {
   vi_du_nlst: 'Ví dụ NLST (DICOM gốc)', co_ac: 'Tập test · có nốt ÁC', chi_lanh: 'Tập test · chỉ nốt LÀNH', ung_thu: 'Ung thư phổi (NLST)', khong_ro: 'Chưa rõ',
@@ -51,7 +51,8 @@ export function useCSDL() {
 export function DanhSachBenhNhan({ ds, tt, dangMo, onMo }: { ds: BenhNhan[] | null; tt: string; dangMo: string | null; onMo: (b: BenhNhan, i: number) => void }) {
   const [loc, setLoc] = useState<'tat_ca' | 'co_ac' | 'chi_lanh' | 'vi_du'>('tat_ca');
   const v = useMemo(() => (ds ?? []).filter(b => loc === 'tat_ca' || (loc === 'vi_du' ? b.nhom === 'vi_du' : b.nhan_bn === loc))
-    .sort((a, b) => (a.nhom === b.nhom ? a.ma.localeCompare(b.ma) : a.nhom === 'test' ? -1 : 1)), [ds, loc]);
+    .sort((a, b) => (a.nhom !== b.nhom ? (a.nhom === 'test' ? -1 : 1) : a.nhan_bn !== b.nhan_bn ? (a.nhan_bn === 'co_ac' ? -1 : 1)
+      : (a.test?.chi_khoi ? 1 : 0) - (b.test?.chi_khoi ? 1 : 0) || a.ma.localeCompare(b.ma))), [ds, loc]);
   if (tt === 'khong_co') return <div className="card nho">Không đọc được cơ sở dữ liệu ở chế độ xem này (cần đăng nhập Claude và mở trang trong Claude).</div>;
   if (tt === 'loi') return <div className="card nho">Cơ sở dữ liệu đang không trả lời. Thử tải lại trang sau ít phút.</div>;
   if (!ds) return <div className="card nho">{tt === 'cham' ? 'Cơ sở dữ liệu trả lời chậm, đang chờ…' : 'Đang đọc cơ sở dữ liệu…'}</div>;
@@ -71,7 +72,8 @@ export function DanhSachBenhNhan({ ds, tt, dangMo, onMo }: { ds: BenhNhan[] | nu
           <div className="tb-2">{b.nguon}{b.gioi ? ` · ${b.gioi === 'Male' ? 'Nam' : b.gioi === 'Female' ? 'Nữ' : b.gioi}` : ''}{b.tuoi ? ` · ${b.tuoi} tuổi` : ''}
             {b.lan_chup.length > 1 ? ` · ${b.lan_chup.length} ${l.chi_khoi ? 'khối' : 'lần chụp'}` : l.ngay ? ` · ${fmtNgay(l.ngay)}` : ''} · {l.dims[0]}×{l.dims[1]}×{l.dims[2]}</div>
           {tt ? <div className="tb-3">Tập test: {tt.tong} nốt ({tt.ac} ác · {tt.lanh} lành) · mô hình phân loại đúng <b className={tt.dung === tt.tong ? 'xanh' : 'vang'}>{tt.dung}/{tt.tong}</b>
-            {tt.chi_khoi ? ' · chỉ có khối 64 mm quanh nốt' : <> · quét toàn phổi tìm ra <b>{tt.tim_thay}/{tt.tren_anh}</b> nốt trên ảnh</>}</div>
+            {tt.chi_khoi ? ' · chỉ có khối 64 mm quanh nốt' : <> · quét toàn phổi khoanh được <b>{tt.khoanh ?? tt.tim_thay}/{tt.tren_anh}</b> nốt trên ảnh
+              {(tt.khoanh ?? 0) > tt.tim_thay ? ` (bộ lọc mạch máu giữ ${tt.tim_thay})` : ''}</>}</div>
             : <div className="tb-3">Mô hình: <b>{l.so_not}</b> nốt ({l.so_ac} ác · {l.so_lanh} lành){l.so_loai ? ` · loại ${l.so_loai} vùng mạch máu` : ''}</div>}
           {dangMo === b.ma && <div className="tb-3 dang-tai">Đang tải ảnh…</div>}
         </button>);

@@ -88,7 +88,7 @@ export function ThongTinNot({ n, soLat, ngay }: { n: NotNhung; soLat: number; ng
       <div className="nho">Xác suất ác tính do mô hình tính: <b>{so(p * 100, 1)}%</b> (thô, chưa hiệu chuẩn) · vạch đứng = ngưỡng {so((n.nguong?.gia_tri_tho ?? 0) * 100, 1)}%</div>
       {n.doi_chieu && <div className={'doi-chieu' + (n.dc_khop === false ? ' khong' : '')}>{n.dc_khop === false ? 'ℹ' : '✓'} {n.doi_chieu}</div>}
       <div className="nhom">Vị trí</div>
-      <Dong k="Thùy" v={`${viTri(n)}${n.thuy ? ` (${n.thuy})` : ''}`} />
+      <Dong k={n.thuy && TEN_THUY[n.thuy] ? 'Thùy' : 'Vị trí'} v={`${viTri(n)}${n.thuy && TEN_THUY[n.thuy] ? ` (${n.thuy})` : ''}`} />
       <Dong k="Lát chứa tâm nốt" v={`${n.lat_tam + 1} / ${soLat} · nốt trải ${n.so_lat} lát`} />
       <Dong k="Tọa độ (LPS)" v={n.tam_lps.map(v => v.toFixed(0)).join(', ') + ' mm'} />
       <div className="nhom">Kích thước ngày {fmtNgay(ngay)}</div>
