@@ -15,7 +15,7 @@ import { StatusBar, ToolBar } from '../components/Chrome';
 import { BangKiemTra } from '../panels/InfoPanels';
 import { fmtNgay } from '../panels/Charts';
 import { BenhNhan, DanhSachBenhNhan, taiLanChup, useCSDL } from '../panels/CSDL';
-import { NotTest, TapTestPanel } from '../panels/TapTest';
+import { NotTest, SoSanhTheTich, SoSanhTheTichPanel, TapTestPanel } from '../panels/TapTest';
 import { CaCT, KetQuaSEG, SeriesInfo, StudyInfo, docNhanAI, docSEG, dungCT, lapChiMuc, tamNhan } from '../dicom/series';
 
 const KEYS: ViewKey[] = ['axial', 'coronal', 'sagittal', 'detail'];
@@ -26,7 +26,7 @@ const laPhoi = (s: string) => /lung|lobe/i.test(s);
 type KQN = { series: string; study: string; ngay: string; moc: string; checkpoint: string; sha256: string; cach_chay: string;
   so_de_xuat: number; so_mo_hinh_khoanh: number; thoi_gian_s: number; da_loai: { id_goc: number; thuy: string | null; ly_do: string }[]; tong_quan: KetQua['tong_quan']; nots: NotNhung[]; ghi_chu: string[];
   /** Chỉ có ở bệnh nhân tập test: từng nốt của tập test — nhãn thật, xác suất ô 10, trang quét phổi có tìm ra không. */
-  tap_test?: NotTest[]; chi_khoi?: boolean;
+  tap_test?: NotTest[]; chi_khoi?: boolean; so_sanh_the_tich?: SoSanhTheTich;
   /** Vùng mô hình đã khoanh nhưng bộ lọc mạch máu loại (hiện khi bật "Hiện vùng bị lọc"). */
   vung_loai?: { id: number; id_goc: number; tam_lps: Vec3; duong_kinh_mm: number; p_tho: number; ly_do: string; vi_tri: string; voxel_goc: number[] }[] };
 const DS_KQ = (KQ_NHUNG as unknown as KQN[]);
@@ -231,8 +231,6 @@ export default function TrialPage() {
           <span>LungScan<b>AI</b></span><span className="tag">DÙNG THỬ</span></div>
         <div className="bn">
           <div><span>Bệnh nhân</span><b>{ca ? `${ca.patient || '—'}${ca.gioi ? ' · ' + ca.gioi : ''}${ca.tuoi ? ' · ' + ca.tuoi : ''}` : '—'}</b></div>
-          <div><span>Study</span><b title={ca?.study}>{ca ? '…' + ca.study.slice(-18) : '—'}</b></div>
-          <div><span>Series</span><b title={ca?.series}>{ca ? '…' + ca.series.slice(-18) : '—'}</b></div>
           <div><span>Ngày chụp</span><b>{ca ? fmtNgay(ca.ngay) : '—'}</b></div>
         </div>
         <div className="nut">
@@ -260,17 +258,16 @@ export default function TrialPage() {
           <div className="trang-dau">
             <section className="cn">
               <div className="cn-h"><span className="so">1</span><div><h2>Bệnh nhân tập test (CSDL)</h2>
-                <p>Ảnh CT gốc và kết quả mô hình đã lưu sẵn trong cơ sở dữ liệu của trang. Bấm một bệnh nhân để mở — không cần chọn thư mục.</p></div></div>
+                <p>Ảnh CT và kết quả mô hình lưu sẵn — bấm để mở.</p></div></div>
               {ban && dangMo && <div className="canh-box">{ban}</div>}
               {loi && cheDo === 'csdl' && <div className="loi-box">{loi}</div>}
               <DanhSachBenhNhan ds={csdl.ds} tt={csdl.tt} dangMo={dangMo} onMo={moBN} ghiChu={csdl.ghiChu} />
             </section>
             <section className={'cn tha' + (keo ? ' keo' : '')} onClick={() => !dangMo && thuMuc.current?.click()}>
               <div className="cn-h"><span className="so">2</span><div><h2>Bệnh nhân mới</h2>
-                <p>Chọn hoặc kéo thả thư mục DICOM. Tệp được đọc ngay trên máy bạn, không tải lên đâu cả.</p></div></div>
+                <p>Kéo thả hoặc chọn thư mục DICOM (đọc trên máy, không tải lên).</p></div></div>
               <h3>{!dangMo && ban ? ban : 'Kéo thả thư mục vào đây'}</h3>
-              <p className="nho">Trang này hiện ảnh gốc của bệnh nhân mới nhưng <b>không chạy được mô hình</b> (cần PyTorch ở backend):
-                kết quả ghi "chưa phân tích" cho tới khi backend chạy xong. Nếu thư mục có DICOM SEG do backend xuất ra, trang đọc kết quả từ đó.</p>
+              <p className="nho">Trang chỉ hiện ảnh; mô hình chạy ở backend — chưa có kết quả thì ghi “chưa phân tích”.</p>
               <button className="btn chinh" disabled={!!dangMo}>Chọn thư mục…</button>
               {loi && cheDo === 'moi' && <div className="loi-box">{loi}</div>}
             </section>
@@ -334,22 +331,20 @@ export default function TrialPage() {
               else if (v) { setLop('ai'); setHienLoai(true); setToggles(o => ({ ...o, seg: true, bbox: true, labels: true })); setSel(v.id); setCross(v.tam_lps); setFocus(bon(v.tam_lps)); }
               else if (t.tam_lps) { setSel(null); setCross(t.tam_lps); setFocus(bon(t.tam_lps)); }
             }} />}
+            {kqn.so_sanh_the_tich && <SoSanhTheTichPanel s={kqn.so_sanh_the_tich} moc={kqn.moc}
+              onChon={id => { setLop('ai'); chon(id); }} />}
             {!!kqn.vung_loai?.length && <div className="hang2 loai-sw">
               <button className={'chip' + (hienLoai ? ' on' : '')} onClick={() => setHienLoai(h => !h)}>
-                {hienLoai ? 'Ẩn' : 'Hiện'} {kqn.vung_loai.length} vùng mô hình khoanh nhưng bộ lọc mạch máu đã loại</button></div>}
+                {hienLoai ? 'Ẩn' : 'Hiện'} {kqn.vung_loai.length} vùng bị lọc (mạch máu)</button></div>}
             {sel != null && kqn.vung_loai?.find(x => x.id === sel) && (() => { const v = kqn.vung_loai!.find(x => x.id === sel)!; return (
-              <div className="card vung-loc"><div className="card-h">VÙNG #{String(v.id_goc).padStart(2, '0')} — MÔ HÌNH KHOANH, BỘ LỌC ĐÃ LOẠI</div>
-                <div className="nho">{v.vi_tri} · Ø {v.duong_kinh_mm.toFixed(1).replace('.', ',')} mm · xác suất ác mô hình tính trên trang {(v.p_tho * 100).toFixed(1).replace('.', ',')}%</div>
-                <div className="canh">Lý do bộ lọc loại: {v.ly_do}</div>
-                <div className="nho">Bộ lọc này do trang thêm vào để không báo nhầm mạch máu, không phải một phần của mô hình.</div></div>); })()}
-            {kqn.chi_khoi ? <div className="card nho">Bệnh nhân này không có CT đầy đủ: ảnh là khối 64 × 64 × 64 mm quanh nốt mà ô 10 đã chấm điểm
-              (giá trị HU gốc từ cache <code>luna25_iso64.npy</code>, 1 mm/voxel). Nốt nằm ở tâm khối (giao điểm hai đường chữ thập).
-              Không có cả lá phổi nên trang không chạy bước quét tìm nốt cho bệnh nhân này.</div> : (<>
-            {kqn.tap_test && <div className="card-h ngan">KẾT QUẢ QUÉT TOÀN PHỔI TRÊN TRANG</div>}
+              <div className="card vung-loc"><div className="card-h">VÙNG #{String(v.id_goc).padStart(2, '0')} — BỊ LỌC</div>
+                <div className="nho">{v.vi_tri} · Ø {v.duong_kinh_mm.toFixed(1).replace('.', ',')} mm · p ác {(v.p_tho * 100).toFixed(1).replace('.', ',')}%</div>
+                <div className="canh">Lý do: {v.ly_do}</div></div>); })()}
+            {kqn.chi_khoi ? <div className="card nho">Chỉ có khối 64 mm quanh nốt (không có CT toàn phổi) — nốt ở tâm chữ thập.</div> : (<>
+            {kqn.tap_test && <div className="card-h ngan">QUÉT TOÀN PHỔI</div>}
             <TomTat nots={kqn.nots} ngay={kqn.ngay} soLoai={kqn.da_loai.length} />
             {dungAI && sel != null && kqn.nots.find(x => x.id === sel) &&
               <ThongTinNot n={kqn.nots.find(x => x.id === sel)!} soLat={ca.so_lat} ngay={kqn.ngay} />}
-            {kqn.nots.length > 0 && <div className="nho goi-y">Bấm một nốt trong danh sách hoặc trên ảnh để xem thông tin.</div>}
             <DanhSachGon nots={kqn.nots} soLoai={kqn.da_loai.length} chon={dungAI ? sel : null} onChon={id => { setLop('ai'); chon(id); }} />
             </>)}
             <details className="card nho">
@@ -364,7 +359,7 @@ export default function TrialPage() {
                 <button className={'chip' + (lop === 'seg' ? ' on' : '')} disabled={!seg} onClick={() => { setLop('seg'); setSel(null); }}>Hiện thùy phổi (SEG IDC)</button>
               </div>
             </details>
-          </>) : tab === 'ai' && !ca ? (<div className="card nho">Chưa mở bệnh nhân nào. Chọn một bệnh nhân trong CSDL (khung 1) hoặc mở thư mục bệnh nhân mới (khung 2).</div>)
+          </>) : tab === 'ai' && !ca ? (<div className="card nho">Chưa mở bệnh nhân.</div>)
           : tab === 'ai' && (aiNots.length ? (<div className="card p0">
             <div style={{ padding: 10 }}><div className="card-h">KẾT QUẢ MÔ HÌNH (đọc từ DICOM SEG của backend)</div>
               <div className="nho">{aiNots.length} nốt · {aiNots.filter(x => x.ai!.phan_loai === 'ac_tinh').length} ác tính · {aiNots.filter(x => x.ai!.phan_loai === 'lanh_tinh').length} lành tính</div></div>
@@ -374,15 +369,7 @@ export default function TrialPage() {
                 <td style={{ color: `rgb(${MAU_PL[ai!.phan_loai]})` }}>{TEN_PL[ai!.phan_loai]}</td></tr>))}</tbody></table>
           </div>) : (<div className="card">
             <div className="card-h">CHƯA CÓ KẾT QUẢ MÔ HÌNH CHO SERIES NÀY</div>
-            <p className="nho">Mô hình <b>MangDaNhiem3D</b> (<code>ut_phoi.py</code> + <code>dn_day_du.pt</code>) cần PyTorch và GPU nên chạy ở backend,
-              không chạy được trong trang này. Trang không hiển thị bất kỳ số liệu AI nào khi chưa có kết quả thật.</p>
-            <ol className="nho buoc">
-              <li>Trên máy có GPU: <code>uvicorn backend.main:app --port 8000</code>, rồi mở <code>http://localhost:8000</code>.</li>
-              <li>"Mở ảnh CT" → "Tải DICOM từ máy" → chọn chính thư mục này. Backend tự quét toàn bộ phổi.</li>
-              <li>"Lưu kết quả (DICOM)" → giải nén → mở thư mục đó ở trang này: CT gốc + SEG kết quả AI sẽ hiện lên với ID, nhãn lành/ác, xác suất.</li>
-            </ol>
-            {stCa && stCa.series.filter(x => x.modality === 'CT').length > 0 && <div className="nho">Bệnh nhân này có {studies.length} lần chụp
-              ({studies.map(s => fmtNgay(s.ngay)).join(', ')}) — đủ để chạy nhánh tiến triển sau khi phân tích từng lần.</div>}
+            <p className="nho">Chạy backend (<code>uvicorn backend.main:app</code>), lưu kết quả DICOM rồi mở thư mục đó ở đây.</p>
           </div>))}
           {tab === 'kt' && (ca ? (<div className="card"><div className="card-h">KIỂM TRA SERIES CT</div><BangKiemTra ds={ca.kiemTra} />
             {seg && <BangKiemTra ds={[{ ma: 'seg', ten: 'Mọi khung SEG trùng một lát CT', ket_qua: seg.kq.khungLech ? 'loi' : 'dat',

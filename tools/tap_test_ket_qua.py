@@ -48,6 +48,8 @@ if sys.argv[1] == 'ct':
     import os
     MOC = os.environ.get('MOC', 'T0'); TTJ = os.environ.get('TT')                      # hai lần chụp: MOC=T0|T1, TT=<thu_muc_T1>/tien_trien.json
     kq = nhung_ca.muc(d, MOC, json.load(open(TTJ)) if TTJ else None)
+    if os.environ.get('MOC_HIEN'): kq['moc'] = os.environ['MOC_HIEN']                  # 3 lần chụp: tên mốc hiển thị (T0/T1/T2)
+    if os.environ.get('SS'): kq['so_sanh_the_tich'] = json.load(open(os.environ['SS']))
     kq['ghi_chu'] = [g for g in kq['ghi_chu'] if 'TotalSegmentator' not in g] + [
         ('Ảnh: CT của bệnh nhân tập test lấy từ processed/gd1 (cùng lần chụp với nốt LUNA25 của tập test; tọa độ nốt khớp vùng bác sĩ khoanh). '
          if agr.any() else 'Ảnh: CT từ processed/gd2 — đúng series LUNA25 đã đánh dấu nốt của tập test (đuôi SeriesInstanceUID trùng tên tệp); '
@@ -123,7 +125,7 @@ if sys.argv[1] == 'ct':
         tt.append(t)
     for n in kq['nots']:
         if n.get('doi_chieu') is None:
-            n['doi_chieu'] = 'Không phải nốt nào của tập test (tập test chỉ chứa các nốt có nhãn; nốt này có thể là phát hiện sai hoặc nốt không được gán nhãn).'
+            n['doi_chieu'] = 'Ngoài tập test — không có nhãn để đối chiếu.'
             n['the_dc'] = 'ngoài tập test'; n['dc_khop'] = False
     import os
     if os.environ.get('CHI_TREN_ANH', '1') == '1':                                    # theo yêu cầu: chỉ giữ nốt có trên ảnh này
