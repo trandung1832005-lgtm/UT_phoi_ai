@@ -63,7 +63,7 @@ export function DanhSachBenhNhan({ ds, tt, dangMo, onMo, ghiChu }: { ds: BenhNha
   const dem = (f: (b: BenhNhan) => boolean) => ds.filter(f).length;
   const tg = ds.filter(b => b.test).reduce((a, b) => ({ n: a.n + b.test!.tong, d: a.d + b.test!.dung, ac: a.ac + b.test!.ac }), { n: 0, d: 0, ac: 0 });
   return (<>
-    {tg.n > 0 && <div className="tong-test">{dem(b => !!b.test)} bệnh nhân tập test · {tg.n} nốt ({tg.ac} ác, {tg.n - tg.ac} lành) ·
+    {tg.n > 0 && <div className="tong-test">{dem(b => !!b.test)} bệnh nhân tập test · {tg.n} lượt đọc nốt ({tg.ac} ác, {tg.n - tg.ac} lành) ·
       phân loại đúng <b>{tg.d}/{tg.n}</b>
       {ghiChu && <div className="nho" style={{ marginTop: 4 }}>{ghiChu}</div>}</div>}
     <div className="loc-bn">{([['tat_ca', `Tất cả (${ds.length})`], ['co_ac', `Có nốt ác (${dem(b => b.nhan_bn === 'co_ac')})`],

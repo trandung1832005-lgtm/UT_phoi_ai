@@ -332,7 +332,9 @@ export default function TrialPage() {
               else if (t.tam_lps) { setSel(null); setCross(t.tam_lps); setFocus(bon(t.tam_lps)); }
             }} />}
             {kqn.so_sanh_the_tich && <SoSanhTheTichPanel s={kqn.so_sanh_the_tich} moc={kqn.moc}
-              onChon={id => { setLop('ai'); chon(id); }} />}
+              onChon={id => { const v = id >= 100 ? kqn.vung_loai?.find(x => x.id === id) : undefined; setLop('ai');
+                if (v) { setHienLoai(true); setToggles(o => ({ ...o, seg: true, bbox: true, labels: true })); setSel(v.id); setCross(v.tam_lps); setFocus(bon(v.tam_lps)); }
+                else if (id < 100) chon(id); }} />}
             {!!kqn.vung_loai?.length && <div className="hang2 loai-sw">
               <button className={'chip' + (hienLoai ? ' on' : '')} onClick={() => setHienLoai(h => !h)}>
                 {hienLoai ? 'Ẩn' : 'Hiện'} {kqn.vung_loai.length} vùng bị lọc (mạch máu)</button></div>}

@@ -119,9 +119,9 @@ if sys.argv[1] == 'ct':
             if gan:
                 n = next(n for n in kq['nots'] if n['id'] == gan[0])
                 ten = 'ÁC TÍNH' if t['y'] else 'LÀNH TÍNH'
-                n['doi_chieu'] = (f"Đây là nốt T{i} của tập test — thực tế: {ten}; ô 10 chấm p = {t['p']:.3f} → "
+                n['doi_chieu'] = (f"Nốt tập test #{i} — thực tế {ten}; mô hình p = {t['p']:.3f} → "
                                   f"{'đúng' if t['dung'] else 'SAI'} ({t['ket_qua']})").replace('.', ',', 1)
-                n['the_dc'] = f"tập test T{i} · {'ác' if t['y'] else 'lành'}"; n['dc_khop'] = True
+                n["the_dc"] = f"test #{i} · {'ác' if t['y'] else 'lành'}"; n['dc_khop'] = True
         tt.append(t)
     for n in kq['nots']:
         if n.get('doi_chieu') is None:
@@ -133,8 +133,8 @@ if sys.argv[1] == 'ct':
         tt = [t for t in tt if t['tren_anh']]
         for i, t in enumerate(tt, 1):
             for n in kq['nots']:
-                if n.get('the_dc') == f"tập test T{t['id']} · {'ác' if t['y'] else 'lành'}":
-                    n['the_dc'] = f"tập test T{i} · {'ác' if t['y'] else 'lành'}"; n['doi_chieu'] = n['doi_chieu'].replace(f"nốt T{t['id']} ", f"nốt T{i} ")
+                if n.get('the_dc') == f"test #{t['id']} · {'ác' if t['y'] else 'lành'}":
+                    n["the_dc"] = f"test #{i} · {'ác' if t['y'] else 'lành'}"; n['doi_chieu'] = n['doi_chieu'].replace(f"#{t['id']} ", f"#{i} ")
             t['id'] = i
     kq['tap_test'] = tt
     kq.pop('tham_chieu', None)
