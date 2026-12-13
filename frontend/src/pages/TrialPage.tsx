@@ -269,7 +269,7 @@ export default function TrialPage() {
               <div className="cn-h"><span className="so">2</span><div><h2>Bệnh nhân mới</h2>
                 <p>{csdl.cucBo ? 'Kéo thả hoặc chọn thư mục DICOM, rồi bấm Phân tích — mô hình chạy ngay trên máy này.' : 'Kéo thả hoặc chọn thư mục DICOM (đọc trên máy, không tải lên).'}</p></div></div>
               <h3>{!dangMo && ban ? ban : 'Kéo thả thư mục vào đây'}</h3>
-              {!csdl.cucBo && <p className="nho">Trang chỉ hiện ảnh; mô hình chạy ở backend — chưa có kết quả thì ghi “chưa phân tích”.</p>}
+              {!csdl.cucBo && <p className="nho">Trang này chỉ hiện ảnh. Muốn mô hình phân tích: bấm đúp <code>CHAY_WEB.bat</code> trong thư mục LungScanAI trên máy.</p>}
               <button className="btn chinh" disabled={!!dangMo}>Chọn thư mục…</button>
               {loi && cheDo === 'moi' && <div className="loi-box">{loi}</div>}
             </section>
@@ -372,8 +372,9 @@ export default function TrialPage() {
                 <td>N{String(ai!.id).padStart(2, '0')}</td><td>{ai!.thuy}</td><td>{ai!.dk.toFixed(1)}</td><td>{(ai!.p * 100).toFixed(1)}%</td>
                 <td style={{ color: `rgb(${MAU_PL[ai!.phan_loai]})` }}>{TEN_PL[ai!.phan_loai]}</td></tr>))}</tbody></table>
           </div>) : csdl.cucBo ? <PhanTichMayPanel studies={studies} pt={pt} /> : (<div className="card">
-            <div className="card-h">CHƯA CÓ KẾT QUẢ MÔ HÌNH CHO SERIES NÀY</div>
-            <p className="nho">Chạy backend (<code>uvicorn backend.main:app</code>), lưu kết quả DICOM rồi mở thư mục đó ở đây.</p>
+            <div className="card-h">CHƯA PHÂN TÍCH — TRANG NÀY KHÔNG CHẠY ĐƯỢC MÔ HÌNH</div>
+            <p className="nho">Mô hình chạy trong bản <b>trên máy</b>: mở thư mục <code>LungScanAI</code>, bấm đúp <code>CHAY_WEB.bat</code>.
+              Trang sẽ mở ở <code>http://127.0.0.1:8765</code>; chọn lại thư mục DICOM này ở đó rồi bấm <b>Phân tích</b>.</p>
           </div>))}
           {tab === 'kt' && (ca ? (<div className="card"><div className="card-h">KIỂM TRA SERIES CT</div><BangKiemTra ds={ca.kiemTra} />
             {seg && <BangKiemTra ds={[{ ma: 'seg', ten: 'Mọi khung SEG trùng một lát CT', ket_qua: seg.kq.khungLech ? 'loi' : 'dat',
