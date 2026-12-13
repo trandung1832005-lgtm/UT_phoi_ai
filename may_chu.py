@@ -18,6 +18,8 @@ CK = next((str(p) for p in [os.environ.get('CHECKPOINT'), GOC / 'models' / 'dn_d
 PY = sys.executable
 MOI_TRUONG = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUTF8='1', CHECKPOINT=CK or '')
 
+TANG_TOC = dict(trang_thai='dang_kiem')   # PyTorch có cho cùng kết quả với numpy trên máy này không
+KIEM_XONG = threading.Event()
 VIEC: dict = {}                      # id → trạng thái
 HANG: "queue.Queue[str]" = queue.Queue()
 KHOA = threading.Lock()              # một bệnh nhân được dựng lại tại một thời điểm
@@ -143,7 +145,33 @@ def xu_ly(vid):
         viec.update(trang_thai='loi', loi=str(e)[-2000:], ket_thuc=time.time())
 
 
+def kiem_tang_toc():
+    """Có PyTorch: chạy tools/kiem_torch.py một lần (so một lần forward torch ↔ numpy). Trùng → bật LUNGSCAN_TORCH cho các bước."""
+    try:
+        r = subprocess.run([PY, '-c', 'import torch; print(torch.__version__)'], capture_output=True, text=True, env=MOI_TRUONG)
+        if r.returncode:
+            TANG_TOC.update(trang_thai='khong_co_torch'); return
+        ban = r.stdout.strip(); f = DL / 'kiem_torch.json'
+        kq = json.load(open(f, encoding='utf-8')) if f.is_file() else {}
+        if kq.get('torch') != ban or kq.get('ck') != CK:
+            log(f'Kiểm tra tăng tốc PyTorch {ban} (so với numpy)...')
+            r = subprocess.run([PY, str(TOOLS / 'kiem_torch.py'), CK], capture_output=True, text=True, env=MOI_TRUONG, encoding='utf-8', errors='replace')
+            kq = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else dict(ok=False, loi=r.stderr[-500:])
+            kq.update(torch=ban, ck=CK); json.dump(kq, open(f, 'w', encoding='utf-8'), ensure_ascii=False)
+        if kq.get('ok'):
+            MOI_TRUONG['LUNGSCAN_TORCH'] = '1'
+            TANG_TOC.update(trang_thai='bat', torch=ban, giay_numpy=kq.get('giay_numpy'), giay_torch=kq.get('giay_torch'))
+            log(f"Tăng tốc PyTorch: BẬT (một lần chạy mô hình {kq.get('giay_numpy')} s → {kq.get('giay_torch')} s, kết quả trùng numpy)")
+        else:
+            TANG_TOC.update(trang_thai='tat', ly_do=kq.get('loi') or 'kết quả lệch numpy'); log(f'Tăng tốc PyTorch: TẮT ({TANG_TOC["ly_do"]})')
+    except Exception as e:
+        TANG_TOC.update(trang_thai='tat', ly_do=str(e))
+    finally:
+        KIEM_XONG.set()
+
+
 def tho():
+    KIEM_XONG.wait()
     while True:
         vid = HANG.get()
         try: xu_ly(vid)
@@ -178,7 +206,7 @@ class XuLy(http.server.BaseHTTPRequestHandler):
             return self.gui(404, {'loi': 'không có tệp'})
         if duong == '/api/may_chu':
             return self.gui(200, dict(ok=True, mo_hinh=bool(CK), checkpoint=Path(CK).name if CK else None, so_cpu=os.cpu_count(),
-                                      dang_cho=HANG.qsize()))
+                                      dang_cho=HANG.qsize(), tang_toc=TANG_TOC))
         if duong == '/api/benh_nhan':
             ds = [json.load(open(p, encoding='utf-8')) for p in sorted(BG.glob('*.json'))]
             gc = DL / 'thong_tin.json'
@@ -230,6 +258,7 @@ class XuLy(http.server.BaseHTTPRequestHandler):
 
 def main():
     cong = int(sys.argv[sys.argv.index('--cong') + 1]) if '--cong' in sys.argv else 8765
+    threading.Thread(target=kiem_tang_toc, daemon=True).start() if CK else KIEM_XONG.set()
     threading.Thread(target=tho, daemon=True).start()
     sv = http.server.ThreadingHTTPServer(('127.0.0.1', cong), XuLy)
     url = f'http://127.0.0.1:{cong}'

@@ -15,7 +15,7 @@ if not exist "%PY%" (
   pause & exit /b 1
 )
 :kiem
-"%PY%" -c "import numpy, scipy" >nul 2>nul && goto chay
+"%PY%" -c "import numpy, scipy" >nul 2>nul && goto torch
 echo Dang cai numpy + scipy ...
 "%PY%" -m pip install --upgrade pip >> cai_dat.log 2>&1
 "%PY%" -m pip install numpy scipy >> cai_dat.log 2>&1
@@ -23,6 +23,13 @@ echo Dang cai numpy + scipy ...
   echo Cai numpy/scipy that bai - kiem tra Internet, xem cai_dat.log
   pause & exit /b 1
 )
+:torch
+if exist ".venv\da_thu_torch.txt" goto chay
+"%PY%" -c "import torch" >nul 2>nul && goto chay
+echo Cai PyTorch ban CPU de mo hinh chay nhanh hon khoang 5 lan - tai khoang 200 MB, chi lam mot lan...
+"%PY%" -m pip install torch --index-url https://download.pytorch.org/whl/cpu >> cai_dat.log 2>&1
+"%PY%" -c "import torch" >nul 2>nul || echo Khong cai duoc PyTorch - web van chay bang numpy, chi cham hon.
+echo da thu> ".venv\da_thu_torch.txt"
 :chay
 echo.
 echo Dang bat LungScan AI ... trinh duyet se tu mo http://127.0.0.1:8765

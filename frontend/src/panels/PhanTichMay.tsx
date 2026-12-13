@@ -64,7 +64,7 @@ export function PhanTichMayPanel({ studies, pt }: { studies: StudyInfo[]; pt: Re
     <div className="card phan-tich">
       <div className="card-h">PHÂN TÍCH BẰNG MÔ HÌNH (TRÊN MÁY NÀY)</div>
       {!hang.length ? <div className="nho">Không có series CT nào (≥ 20 lát) trong thư mục này.</div> : (<>
-        <div className="nho">Mỗi lần chụp mất khoảng 10–20 phút trên CPU. Có từ 2 lần chụp trở lên thì mô hình dự đoán thêm thể tích nốt.</div>
+        <div className="nho">Mỗi lần chụp mất vài phút (khoảng 10–20 phút nếu máy chưa có PyTorch). Có từ 2 lần chụp trở lên thì mô hình dự đoán thêm thể tích nốt.</div>
         {tot.length > 1 && <button className="btn chinh" disabled={dangChay} onClick={() => tot.forEach(se => {
           const st = studies.find(s => s.series.includes(se))!; pt.gui(se, tenCua(st, se)); })}>Phân tích cả {tot.length} lần chụp</button>}
         <div className="ds-pt">{hang.map(({ st, se }) => {

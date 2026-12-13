@@ -125,6 +125,40 @@ def linear(x, w, b):
     return x @ w.T + b
 
 
+# --------------------------------------------------------------------------
+# Tăng tốc tuỳ chọn: nếu máy có PyTorch và biến LUNGSCAN_TORCH=1, các phép nặng nhất (conv3d, conv_t2, group_norm, silu)
+# chạy bằng torch trên CPU (oneDNN, đa luồng). Cùng trọng số, cùng phép toán (float32); máy chủ chỉ bật sau khi
+# tools/kiem_torch.py xác nhận kết quả trùng bản numpy.
+# --------------------------------------------------------------------------
+import os as _os
+if _os.environ.get("LUNGSCAN_TORCH") == "1":
+    try:
+        import torch as _t
+        import torch.nn.functional as _F
+        _t.set_grad_enabled(False)
+        if _os.environ.get("LUNGSCAN_LUONG"):
+            _t.set_num_threads(int(_os.environ["LUNGSCAN_LUONG"]))
+        _T = lambda a: _t.from_numpy(np.ascontiguousarray(a))
+
+        def conv3d(x, w, b=None):  # noqa: F811
+            return _F.conv3d(_T(x)[None], _T(w), None if b is None else _T(b), padding=w.shape[2] // 2)[0].numpy()
+
+        def conv_t2(x, w, b):  # noqa: F811
+            return _F.conv_transpose3d(_T(x)[None], _T(w), _T(b), stride=2)[0].numpy()
+
+        def group_norm(x, g, w, b, eps=1e-5):  # noqa: F811
+            return _F.group_norm(_T(x)[None], g, _T(w), _T(b), eps)[0].numpy()
+
+        def silu(x):  # noqa: F811
+            return _F.silu(_T(x)).numpy()
+
+        DUNG_TORCH = True
+    except Exception as _e:  # không có torch → giữ bản numpy
+        DUNG_TORCH = False
+else:
+    DUNG_TORCH = False
+
+
 def mha(q, k, v, P, ten, so_dau=8):
     """nn.MultiheadAttention(batch_first=True), q/k/v: (N, C)."""
     C = q.shape[-1]
