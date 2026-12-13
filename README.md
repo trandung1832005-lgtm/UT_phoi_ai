@@ -155,6 +155,24 @@ npm run build      # tạo frontend/dist; backend tự phục vụ ở cổng 80
   - Chế độ quét 0,7×0,7×2 mm, như ô 14: không phát hiện được (p 0,012 và 0,055). Điều này khớp Dice GD1 trung vị 0,0 và CPM 0,071 mà notebook đã ghi.
 - **Lỗi đã sửa trong ô 14:** `mat_na_phoi()` trả về mặt nạ rỗng khi hai phổi nối khí quản chạm mép trên vùng cắt, nên mọi ứng viên bị loại. `backend/inference.py` nay lọc bằng mặt nạ lungmask thật.
 
+## Chạy trên máy (Windows) — dùng như bình thường, không cần PyTorch
+
+Bản này chạy cả hai chức năng ngay trên máy, mô hình chạy bằng numpy trên CPU:
+- **Bệnh nhân tập test:** dữ liệu đóng gói sẵn trong `du_lieu/`.
+- **Bệnh nhân mới:** kéo thả thư mục DICOM rồi bấm **Phân tích**. Mô hình dò nốt, phân loại ác/lành và lọc mạch máu.
+  Nếu có từ 2 lần chụp trở lên, mô hình còn dự đoán thể tích nốt.
+
+Cách chạy:
+1. Bấm đúp `CHAY_WEB.bat`. Lần đầu, file này tạo `.venv` và cài `numpy` + `scipy`, nên cần Internet.
+2. Trình duyệt tự mở `http://127.0.0.1:8765`. Giữ cửa sổ đen mở trong lúc dùng trang; đóng cửa sổ là tắt web.
+
+Cấu hình:
+- **Mô hình:** đặt `dn_day_du.pt` vào `models/` hoặc vào thư mục cha. Cũng có thể chỉ đường dẫn bằng biến `CHECKPOINT`.
+- **Máy chủ** (`may_chu.py`): chỉ dùng thư viện chuẩn của Python. Mỗi bước chạy các công cụ trong `tools/`, theo đúng chuỗi đã dùng để tạo kết quả tập test:
+  `dicom_sang_ca` → `chay_ca` → `chay_hai_tang` → `loc_on_dinh` → `tien_trien_ca` → `ket_qua_moi` → `dong_goi_csdl`.
+- **Kết quả:** lưu ở `du_lieu/ca` (lần chụp) và `du_lieu/csdl` (ảnh + kết quả cho trang). Nhật ký ở `du_lieu/nhat_ky.txt`.
+- **Giới hạn đọc DICOM:** chỉ đọc DICOM không nén, hướng ảnh trục chuẩn, khoảng lát đều. Đây là dạng của NLST/IDC.
+
 ## Trang dùng thử (chạy ngay trong trình duyệt)
 
 `frontend/src/pages/TrialPage.tsx`, đóng gói thành một file HTML bằng `npm run build:trial` (ra `frontend/dist-trial/index.html`).

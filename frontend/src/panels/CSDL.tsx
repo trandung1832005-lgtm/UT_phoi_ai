@@ -18,7 +18,7 @@ export type LanChup = {
   tap_test?: { tong: number; ac: number; lanh: number; dung: number; tren_anh: number; tim_thay: number } | null;
   nhan_moc?: string; chi_khoi?: boolean; /** khối 64 mm: mã nốt LUNA25 + ngày */ khoa_not?: string | null;
 };
-export type BenhNhan = { ma: string; ten: string; nguon: string; nhom: 'test' | 'vi_du'; nhan_bn: string; mo_ta: string; lan_chup: LanChup[];
+export type BenhNhan = { ma: string; ten: string; nguon: string; nhom: 'test' | 'vi_du' | 'moi'; nhan_bn: string; mo_ta: string; lan_chup: LanChup[];
   tuoi?: number | null; gioi?: string | null;
   /** Mọi nốt của bệnh nhân trong tập test (kể cả nốt ở lần chụp không có ảnh). */
   test?: { tong: number; ac: number; lanh: number; dung: number; tren_anh: number; tim_thay: number; khoanh?: number; chi_khoi: boolean } | null };
@@ -28,16 +28,32 @@ export const TEN_NHAN_BN: Record<string, string> = {
 };
 
 /** Đọc bảng benh_nhan một lần cho cả phiên (subscribe trong effect, có hẹn giờ 10 s). */
+/** Trang chạy từ máy chủ trên máy (may_chu.py): có /api — CSDL đọc từ thư mục du_lieu, mô hình chạy được. */
+export async function docCucBo(): Promise<{ ds: BenhNhan[]; ghiChu: string | null } | null> {
+  try {
+    const r = await fetch('/api/benh_nhan', { cache: 'no-store' });
+    if (!r.ok) return null;
+    const j = await r.json(); return { ds: j.benh_nhan, ghiChu: j.ghi_chu ?? null };
+  } catch { return null; }
+}
+
 export function useCSDL() {
   const [ds, setDs] = useState<BenhNhan[] | null>(null);
   const [tt, setTt] = useState<'dang' | 'ok' | 'khong_co' | 'cham' | 'loi'>('dang');
   const [ghiChu, setGhiChu] = useState<string | null>(null);
+  const [cucBo, setCucBo] = useState(false);
+  const taiLai = async () => { const c = await docCucBo(); if (c) { setDs(c.ds); setGhiChu(c.ghiChu); } return c?.ds ?? null; };
   useEffect(() => {
     let huy: (() => void) | undefined, huy2: (() => void) | undefined, xong = false;
     const hen = setTimeout(() => { if (!xong) setTt('cham'); }, 10000);
     (async () => {
       const db: any = await (window as any).claude?.use?.('db');
-      if (!db) { xong = true; clearTimeout(hen); setTt('khong_co'); return; }
+      if (!db) {
+        const c = location.protocol.startsWith('http') ? await docCucBo() : null;
+        xong = true; clearTimeout(hen);
+        if (c) { setCucBo(true); setDs(c.ds); setGhiChu(c.ghiChu); setTt('ok'); } else setTt('khong_co');
+        return;
+      }
       huy2 = db.collection('thong_tin').onSnapshot((s: any) => {
         const d = s.docs.map((x: any) => x.data()).find((x: any) => x?.ma === 'tap_test'); setGhiChu(d?.ghi_chu ?? null);
       }, () => {});
@@ -49,31 +65,34 @@ export function useCSDL() {
     })();
     return () => { clearTimeout(hen); huy?.(); huy2?.(); };
   }, []);
-  return { ds, tt, ghiChu };
+  return { ds, tt, ghiChu, cucBo, taiLai };
 }
 
 export function DanhSachBenhNhan({ ds, tt, dangMo, onMo, ghiChu }: { ds: BenhNhan[] | null; tt: string; dangMo: string | null; onMo: (b: BenhNhan, i: number) => void; ghiChu?: string | null }) {
-  const [loc, setLoc] = useState<'tat_ca' | 'co_ac' | 'chi_lanh' | 'vi_du'>('tat_ca');
-  const v = useMemo(() => (ds ?? []).filter(b => loc === 'tat_ca' || (loc === 'vi_du' ? b.nhom === 'vi_du' : b.nhan_bn === loc))
-    .sort((a, b) => (a.nhom !== b.nhom ? (a.nhom === 'test' ? -1 : 1) : a.nhan_bn !== b.nhan_bn ? (a.nhan_bn === 'co_ac' ? -1 : 1)
+  const [loc, setLoc] = useState<'tat_ca' | 'co_ac' | 'chi_lanh' | 'vi_du' | 'moi'>('tat_ca');
+  const thu = (n: string) => (n === 'moi' ? 0 : n === 'test' ? 1 : 2);
+  const v = useMemo(() => (ds ?? []).filter(b => loc === 'tat_ca' || (loc === 'vi_du' || loc === 'moi' ? b.nhom === loc : b.nhom === 'test' && b.nhan_bn === loc))
+    .sort((a, b) => (a.nhom !== b.nhom ? thu(a.nhom) - thu(b.nhom) : a.nhan_bn !== b.nhan_bn ? (a.nhan_bn === 'co_ac' ? -1 : 1)
       : (a.test?.chi_khoi ? 1 : 0) - (b.test?.chi_khoi ? 1 : 0) || a.ma.localeCompare(b.ma))), [ds, loc]);
   if (tt === 'khong_co') return <div className="card nho">Không đọc được cơ sở dữ liệu ở chế độ xem này (cần đăng nhập Claude và mở trang trong Claude).</div>;
   if (tt === 'loi') return <div className="card nho">Cơ sở dữ liệu đang không trả lời. Thử tải lại trang sau ít phút.</div>;
   if (!ds) return <div className="card nho">{tt === 'cham' ? 'Cơ sở dữ liệu trả lời chậm, đang chờ…' : 'Đang đọc cơ sở dữ liệu…'}</div>;
   const dem = (f: (b: BenhNhan) => boolean) => ds.filter(f).length;
+  if (!ds.length) return <div className="card nho">Chưa có bệnh nhân nào.</div>;
   const tg = ds.filter(b => b.test).reduce((a, b) => ({ n: a.n + b.test!.tong, d: a.d + b.test!.dung, ac: a.ac + b.test!.ac }), { n: 0, d: 0, ac: 0 });
   return (<>
     {tg.n > 0 && <div className="tong-test">{dem(b => !!b.test)} bệnh nhân tập test · {tg.n} lượt đọc nốt ({tg.ac} ác, {tg.n - tg.ac} lành) ·
       phân loại đúng <b>{tg.d}/{tg.n}</b>
       {ghiChu && <div className="nho" style={{ marginTop: 4 }}>{ghiChu}</div>}</div>}
-    <div className="loc-bn">{([['tat_ca', `Tất cả (${ds.length})`], ['co_ac', `Có nốt ác (${dem(b => b.nhan_bn === 'co_ac')})`],
-      ['chi_lanh', `Chỉ nốt lành (${dem(b => b.nhan_bn === 'chi_lanh')})`], ['vi_du', `Ví dụ khác (${dem(b => b.nhom === 'vi_du')})`]] as const).map(([k, t]) => (
+    <div className="loc-bn">{([['tat_ca', `Tất cả (${ds.length})`], ...(dem(b => b.nhom === 'moi') ? [['moi', `Phân tích trên máy (${dem(b => b.nhom === 'moi')})`]] : []),
+      ['co_ac', `Test có nốt ác (${dem(b => b.nhom === 'test' && b.nhan_bn === 'co_ac')})`],
+      ['chi_lanh', `Test chỉ nốt lành (${dem(b => b.nhom === 'test' && b.nhan_bn === 'chi_lanh')})`], ['vi_du', `Ví dụ khác (${dem(b => b.nhom === 'vi_du')})`]] as [typeof loc, string][]).map(([k, t]) => (
       <button key={k} className={'chip' + (loc === k ? ' on' : '')} onClick={() => setLoc(k)}>{t}</button>))}</div>
     <div className="ds-bn">{v.map(b => {
       const l = b.lan_chup[b.lan_chup.length - 1], tt = b.test;
       return (
         <button key={b.ma} className={'the-bn' + (dangMo === b.ma ? ' dang' : '')} disabled={!!dangMo} onClick={() => onMo(b, b.lan_chup.length - 1)}>
-          <div className="tb-1"><b>{b.ten}</b><span className={'nhan-bn ' + b.nhan_bn}>{TEN_NHAN_BN[b.nhan_bn] ?? b.nhan_bn}</span></div>
+          <div className="tb-1"><b>{b.ten}</b><span className={'nhan-bn ' + (b.nhom === 'moi' ? 'moi' : b.nhan_bn)}>{b.nhom === 'moi' ? (b.nhan_bn === 'co_ac' ? 'Trên máy · có nốt ác' : 'Trên máy · không nốt ác') : TEN_NHAN_BN[b.nhan_bn] ?? b.nhan_bn}</span></div>
           <div className="tb-2">{[b.gioi === 'Male' ? 'Nam' : b.gioi === 'Female' ? 'Nữ' : b.gioi, b.tuoi ? `${b.tuoi} tuổi` : '',
             b.lan_chup.length > 1 ? `${b.lan_chup.length} ${l.chi_khoi ? 'khối' : 'lần chụp'}` : l.ngay ? fmtNgay(l.ngay) : ''].filter(Boolean).join(' · ')}</div>
           {tt ? <div className="tb-3">{[tt.ac && `${tt.ac} ác`, tt.lanh && `${tt.lanh} lành`].filter(Boolean).join(' · ')} · phân loại đúng <b className={tt.dung === tt.tong ? 'xanh' : 'vang'}>{tt.dung}/{tt.tong}</b>
@@ -115,6 +134,6 @@ export async function taiLanChup(b: BenhNhan, l: LanChup, bao: (s: string) => vo
   if (thieu) throw new Error(`Thiếu ${thieu} lát khi ghép ảnh`);
   const vol = new Volume({ dims: l.dims as Vec3, spacing: l.spacing as Vec3, origin: l.origin as Vec3, direction: l.direction }, hu);
   const ca: CaCT = { vol, kiemTra: kt, so_lat: nz, khoang_cach: l.spacing[2], study: kq.study ?? '', series: l.series, ngay: l.ngay,
-    patient: b.ma, gioi: b.gioi === 'Male' ? 'Nam' : b.gioi === 'Female' ? 'Nữ' : (b.gioi ?? ''), tuoi: b.tuoi ? `${b.tuoi} tuổi` : '', mo_ta: b.nguon, kernel: '', hang: '' };
+    patient: b.ten.replace(/^BN /, ''), gioi: b.gioi === 'Male' ? 'Nam' : b.gioi === 'Female' ? 'Nữ' : (b.gioi ?? ''), tuoi: b.tuoi ? `${b.tuoi} tuổi` : '', mo_ta: b.nguon, kernel: '', hang: '' };
   return { ca, kq };
 }

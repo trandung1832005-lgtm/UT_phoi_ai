@@ -3,12 +3,12 @@ python nhung_ca.py cap <thu_muc_T0> <thu_muc_T1> [don <thu_muc> ...]
   cap: một bệnh nhân có hai lần chụp (đã chạy tien_trien_ca.py, tien_trien.json nằm ở thu_muc_T1)
   don: một lần chụp đơn lẻ (không có dự đoán thể tích tương lai)
 """
-import hashlib, json, sys
+import hashlib, json, os, sys
 from datetime import date, timedelta
 from pathlib import Path
 import numpy as np
 
-CK = '/mnt/user-data/uploads/mo_hinh/dn_day_du.pt'
+CK = os.environ.get('CHECKPOINT', '/mnt/user-data/uploads/mo_hinh/dn_day_du.pt')
 sha = hashlib.sha256(open(CK, 'rb').read()).hexdigest()
 NG = dict(ten='do_nhay_90', mo_ta='độ nhạy 90% trên val — ô 10 (ket_qua_test.json)', gia_tri_tho=0.09334687888622284)
 ngay = lambda s: date(int(s[:4]), int(s[4:6]), int(s[6:8]))

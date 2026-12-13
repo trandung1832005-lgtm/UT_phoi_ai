@@ -7,7 +7,6 @@ from pathlib import Path
 import numpy as np
 from scipy import ndimage
 sys.path.insert(0, str(Path(__file__).parent))
-sys.path.insert(0, '/home/claude/tools')
 from dcm_mini import doc
 from nii_sang_ca import mat_na_phoi_hu
 

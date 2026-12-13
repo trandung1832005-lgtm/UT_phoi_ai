@@ -4,7 +4,8 @@ import json, math, sys, types
 from pathlib import Path
 import numpy as np
 from scipy import ndimage
-sys.path.insert(0, '/home/claude/lung-cancer-ai')
+import os
+_GOC = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, _GOC)
 from backend import chay_numpy as cn
 from backend.model_loader import thuc_thi
 from backend.on_dinh import do_on_dinh, quyet_dinh, phoi_dong
@@ -15,8 +16,8 @@ if not tho.exists():
 stub = lambda *a, **k: None
 ns = dict(np=np, torch=types.SimpleNamespace(), nn=types.SimpleNamespace(Module=object), F=None, math=math, ndimage=ndimage, R='', W='',
           **{t: stub for t in ['Compose','LoadImaged','EnsureChannelFirstd','Orientationd','Spacingd','ScaleIntensityRanged','CropForegroundd','SpatialPadd','Lambdad','DeleteItemsd','CastToTyped','EnsureTyped']})
-thuc_thi('/home/claude/lung-cancer-ai/models/ut_phoi.py', ns)
-mang = cn.MangNumpy(cn.doc_checkpoint('/mnt/user-data/uploads/mo_hinh/dn_day_du.pt'))
+thuc_thi(os.path.join(_GOC, 'models', 'ut_phoi.py'), ns)
+mang = cn.MangNumpy(cn.doc_checkpoint(os.environ.get('CHECKPOINT', '/mnt/user-data/uploads/mo_hinh/dn_day_du.pt')))
 SP = np.array(ns['SP_GD1']); SPN = tuple(ns['SP_NOT'])
 anh = np.load(d / 'anh_lv.npy')
 k = json.load(open(tho)); hh = json.load(open(d / 'hinh_hoc.json'))
@@ -28,7 +29,8 @@ kh = lambda b: mang.logit_mat_na(b, SPN)
 f_dem = d / 'on_dinh_cache.json'
 dem = json.load(open(f_dem)) if f_dem.exists() else {}
 giu, loai = [], []
-for n in k['nots']:
+for i_, n in enumerate(k['nots']):
+    print(f'TIEN_DO {i_}/{len(k["nots"])}', flush=True)
     key = f"{n['tam_lv'][0]:.2f},{n['tam_lv'][1]:.2f},{n['tam_lv'][2]:.2f}"
     if key not in dem:
         od = do_on_dinh(cat, kh, n['tam_lv'], SP); dem[key] = None if od is None else list(od)

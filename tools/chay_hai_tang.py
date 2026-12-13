@@ -7,7 +7,7 @@ import json, math, sys, time, types
 from pathlib import Path
 import numpy as np
 from scipy import ndimage
-GOC = Path('/home/claude/lung-cancer-ai'); sys.path.insert(0, str(GOC))
+GOC = Path(__file__).resolve().parent.parent; sys.path.insert(0, str(GOC))
 from backend import chay_numpy as cn
 from backend.ung_vien import de_xuat
 from backend.model_loader import thuc_thi
@@ -31,6 +31,7 @@ log(f"tầng 1: {len(uv)} điểm đề xuất")
 gg = np.stack(np.meshgrid(*[np.arange(64)] * 3, indexing='ij'), -1).astype(np.float32)
 nhan = []
 for n_, (c, diem, sig) in enumerate(uv):
+    print(f'TIEN_DO {n_}/{len(uv)}', flush=True)
     b = cn.khoi_1mm(anh, c, 64, SP)
     d, bo = mang.ma_hoa(b[None], SPN)
     lg = mang.phan_doan(d, bo); p_ac = 1 / (1 + math.exp(-mang.phan_loai(d, CAU)))

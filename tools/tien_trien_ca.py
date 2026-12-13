@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 from scipy import ndimage
 from scipy.optimize import linear_sum_assignment
-GOC = Path('/home/claude/lung-cancer-ai'); sys.path.insert(0, str(GOC))
+GOC = Path(__file__).resolve().parent.parent; sys.path.insert(0, str(GOC))
 from backend import chay_numpy as cn
 from backend.model_loader import thuc_thi
 

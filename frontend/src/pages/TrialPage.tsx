@@ -15,6 +15,7 @@ import { StatusBar, ToolBar } from '../components/Chrome';
 import { BangKiemTra } from '../panels/InfoPanels';
 import { fmtNgay } from '../panels/Charts';
 import { BenhNhan, DanhSachBenhNhan, taiLanChup, useCSDL } from '../panels/CSDL';
+import { PhanTichMayPanel, usePhanTich } from '../panels/PhanTichMay';
 import { NotTest, SoSanhTheTich, SoSanhTheTichPanel, TapTestPanel } from '../panels/TapTest';
 import { CaCT, KetQuaSEG, SeriesInfo, StudyInfo, docNhanAI, docSEG, dungCT, lapChiMuc, tamNhan } from '../dicom/series';
 
@@ -137,6 +138,7 @@ export default function TrialPage() {
     } catch (e: any) { setLoi(`Không mở được ${b.ten}: ${e.message}`); }
     setBan(null); setDangMo(null);
   }, [datLai]);
+  const pt = usePhanTich(async ma => { const ds = await csdl.taiLai(); const b = ds?.find(x => x.ma === ma); if (b) await moBN(b, b.lan_chup.length - 1); });
 
   const napThuMuc = useCallback(async (files: File[]) => {
     if (!files.length) return;
@@ -228,7 +230,7 @@ export default function TrialPage() {
       onDrop={async e => { e.preventDefault(); setKeo(false); napThuMuc(await layTuDrop(e.dataTransfer)); }}>
       <header className="top">
         <div className="logo"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 3v7M12 10c-3 0-4 2-6 5-1.5 2.3-1 5 1.5 5S11 17 12 13c1 4 2 7 4.5 7s3-2.7 1.5-5c-2-3-3-5-6-5z" fill="none" stroke="#5fb0ff" strokeWidth="1.8" /></svg>
-          <span>LungScan<b>AI</b></span><span className="tag">DÙNG THỬ</span></div>
+          <span>LungScan<b>AI</b></span><span className="tag">{csdl.cucBo ? 'TRÊN MÁY' : 'DÙNG THỬ'}</span></div>
         <div className="bn">
           <div><span>Bệnh nhân</span><b>{ca ? `${ca.patient || '—'}${ca.gioi ? ' · ' + ca.gioi : ''}${ca.tuoi ? ' · ' + ca.tuoi : ''}` : '—'}</b></div>
           <div><span>Ngày chụp</span><b>{ca ? fmtNgay(ca.ngay) : '—'}</b></div>
@@ -265,9 +267,9 @@ export default function TrialPage() {
             </section>
             <section className={'cn tha' + (keo ? ' keo' : '')} onClick={() => !dangMo && thuMuc.current?.click()}>
               <div className="cn-h"><span className="so">2</span><div><h2>Bệnh nhân mới</h2>
-                <p>Kéo thả hoặc chọn thư mục DICOM (đọc trên máy, không tải lên).</p></div></div>
+                <p>{csdl.cucBo ? 'Kéo thả hoặc chọn thư mục DICOM, rồi bấm Phân tích — mô hình chạy ngay trên máy này.' : 'Kéo thả hoặc chọn thư mục DICOM (đọc trên máy, không tải lên).'}</p></div></div>
               <h3>{!dangMo && ban ? ban : 'Kéo thả thư mục vào đây'}</h3>
-              <p className="nho">Trang chỉ hiện ảnh; mô hình chạy ở backend — chưa có kết quả thì ghi “chưa phân tích”.</p>
+              {!csdl.cucBo && <p className="nho">Trang chỉ hiện ảnh; mô hình chạy ở backend — chưa có kết quả thì ghi “chưa phân tích”.</p>}
               <button className="btn chinh" disabled={!!dangMo}>Chọn thư mục…</button>
               {loi && cheDo === 'moi' && <div className="loi-box">{loi}</div>}
             </section>
@@ -369,7 +371,7 @@ export default function TrialPage() {
               <tbody>{aiNots.map(({ s, ai }) => (<tr key={s.so} className={sel === s.so ? 'chon' : ''} onClick={() => chon(s.so)}>
                 <td>N{String(ai!.id).padStart(2, '0')}</td><td>{ai!.thuy}</td><td>{ai!.dk.toFixed(1)}</td><td>{(ai!.p * 100).toFixed(1)}%</td>
                 <td style={{ color: `rgb(${MAU_PL[ai!.phan_loai]})` }}>{TEN_PL[ai!.phan_loai]}</td></tr>))}</tbody></table>
-          </div>) : (<div className="card">
+          </div>) : csdl.cucBo ? <PhanTichMayPanel studies={studies} pt={pt} /> : (<div className="card">
             <div className="card-h">CHƯA CÓ KẾT QUẢ MÔ HÌNH CHO SERIES NÀY</div>
             <p className="nho">Chạy backend (<code>uvicorn backend.main:app</code>), lưu kết quả DICOM rồi mở thư mục đó ở đây.</p>
           </div>))}
