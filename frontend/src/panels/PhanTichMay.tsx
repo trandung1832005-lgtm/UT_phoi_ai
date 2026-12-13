@@ -5,18 +5,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtNgay } from './Charts';
 import type { SeriesInfo, StudyInfo } from '../dicom/series';
+import { khach } from './CSDL';
 
 export type Viec = { uid: string; ten: string; vid?: string; trang_thai: 'tai_len' | 'cho' | 'dang_chay' | 'xong' | 'loi';
   buoc?: string; phan_tram?: number; giay?: number; loi?: string; ma?: string; lan?: number; truoc_minh?: number; dong_cuoi?: string };
 
 /** Gói các tệp DICOM thành một khối nhị phân: [số tệp][(độ dài tên, tên, kích thước, dữ liệu)…] — máy chủ đọc lần lượt. */
-function goi(se: SeriesInfo): Blob {
+function goi(files: SeriesInfo['files']): Blob {
   const parts: BlobPart[] = [];
   const u32 = (n: number) => { const b = new ArrayBuffer(4); new DataView(b).setUint32(0, n, true); return b; };
-  parts.push(u32(se.files.length));
+  parts.push(u32(files.length));
   const enc = new TextEncoder();
-  for (const f of se.files) { const t = enc.encode(f.ten.slice(-200)); parts.push(u32(t.length), t, u32(f.file.size), f.file); }
+  for (const f of files) { const t = enc.encode(f.ten.slice(-200)); parts.push(u32(t.length), t, u32(f.file.size), f.file); }
   return new Blob(parts, { type: 'application/octet-stream' });
+}
+
+/** Chia series thành các phần ≤ 40 MB (qua Cloudflare mỗi yêu cầu tối đa 100 MB). */
+function chiaPhan(files: SeriesInfo['files'], gioiHan = 40 * 2 ** 20) {
+  const out: SeriesInfo['files'][] = []; let cur: SeriesInfo['files'] = [], n = 0;
+  for (const f of files) { if (cur.length && n + f.file.size > gioiHan) { out.push(cur); cur = []; n = 0; } cur.push(f); n += f.file.size; }
+  if (cur.length) out.push(cur);
+  return out;
 }
 
 export function usePhanTich(onXong: (ma: string, lan: number) => void) {
@@ -27,10 +36,17 @@ export function usePhanTich(onXong: (ma: string, lan: number) => void) {
   const gui = useCallback(async (se: SeriesInfo, ten: string) => {
     setDs(d => [...d.filter(x => x.uid !== se.uid), { uid: se.uid, ten, trang_thai: 'tai_len', buoc: `Gửi ${se.files.length} lát cho máy chủ…` }]);
     try {
-      const r = await fetch('/api/phan_tich', { method: 'POST', body: goi(se) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.loi ?? `HTTP ${r.status}`);
-      capNhat(se.uid, { vid: j.viec, trang_thai: 'cho', buoc: 'Đang chờ' });
+      const phan = chiaPhan(se.files), tong = se.files.reduce((a, f) => a + f.file.size, 0);
+      let vid = '', da = 0;
+      for (let i = 0; i < phan.length; i++) {
+        const xong = i === phan.length - 1;
+        const r = await fetch(`/api/phan_tich?xong=${xong ? 1 : 0}${vid ? `&viec=${vid}` : ''}`, { method: 'POST', body: goi(phan[i]), headers: { 'X-Khach': khach() } });
+        const j = await r.json().catch(() => ({ loi: `HTTP ${r.status}` }));
+        if (!r.ok) throw new Error(j.loi ?? `HTTP ${r.status}`);
+        vid = j.viec; da += phan[i].reduce((a, f) => a + f.file.size, 0);
+        capNhat(se.uid, { buoc: `Gửi ảnh ${(da / 2 ** 20).toFixed(0)}/${(tong / 2 ** 20).toFixed(0)} MB…`, phan_tram: 0 });
+      }
+      capNhat(se.uid, { vid, trang_thai: 'cho', buoc: 'Đang chờ' });
     } catch (e: any) { capNhat(se.uid, { trang_thai: 'loi', loi: e.message }); }
   }, []);
 
@@ -64,7 +80,8 @@ export function PhanTichMayPanel({ studies, pt }: { studies: StudyInfo[]; pt: Re
     <div className="card phan-tich">
       <div className="card-h">PHÂN TÍCH BẰNG MÔ HÌNH (TRÊN MÁY NÀY)</div>
       {!hang.length ? <div className="nho">Không có series CT nào (≥ 20 lát) trong thư mục này.</div> : (<>
-        <div className="nho">Mỗi lần chụp mất vài phút (khoảng 10–20 phút nếu máy chưa có PyTorch). Có từ 2 lần chụp trở lên thì mô hình dự đoán thêm thể tích nốt.</div>
+        <div className="nho">Mỗi lần chụp mất vài phút. Có từ 2 lần chụp trở lên thì mô hình dự đoán thêm thể tích nốt.
+          Chỉ dùng ảnh đã ẩn danh; kết quả chỉ hiện trên trình duyệt này.</div>
         {tot.length > 1 && <button className="btn chinh" disabled={dangChay} onClick={() => tot.forEach(se => {
           const st = studies.find(s => s.series.includes(se))!; pt.gui(se, tenCua(st, se)); })}>Phân tích cả {tot.length} lần chụp</button>}
         <div className="ds-pt">{hang.map(({ st, se }) => {

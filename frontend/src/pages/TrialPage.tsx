@@ -138,6 +138,14 @@ export default function TrialPage() {
     } catch (e: any) { setLoi(`Không mở được ${b.ten}: ${e.message}`); }
     setBan(null); setDangMo(null);
   }, [datLai]);
+  const [linkCS, setLinkCS] = useState<string | null>(null);
+  useEffect(() => {
+    if (!csdl.cucBo) return;
+    let huy = false;
+    const lay = () => fetch('/api/may_chu', { cache: 'no-store' }).then(r => r.json()).then(j => { if (!huy) setLinkCS(j.link_chia_se ?? null); }).catch(() => {});
+    lay(); const t = setInterval(lay, 15000);
+    return () => { huy = true; clearInterval(t); };
+  }, [csdl.cucBo]);
   const pt = usePhanTich(async ma => { const ds = await csdl.taiLai(); const b = ds?.find(x => x.ma === ma); if (b) await moBN(b, b.lan_chup.length - 1); });
 
   const napThuMuc = useCallback(async (files: File[]) => {
@@ -238,6 +246,9 @@ export default function TrialPage() {
         <div className="nut">
           <input ref={thuMuc} type="file" multiple style={{ display: 'none' }} {...({ webkitdirectory: '', directory: '' } as any)}
             onChange={e => { if (e.target.files) napThuMuc([...e.target.files]); e.target.value = ''; }} />
+          {linkCS && <span className="link-cs" title="Gửi link này cho người khác — họ chỉ cần bấm vào là dùng được (khi máy này đang bật web)">
+            Link chia sẻ: <a href={linkCS} target="_blank" rel="noreferrer">{linkCS.replace('https://', '')}</a>
+            <button className="btn" onClick={() => navigator.clipboard?.writeText(linkCS)}>Chép</button></span>}
           <button className={'btn' + (cheDo === 'csdl' ? ' chinh' : '')} onClick={() => { if (vol) setTab('bn'); else setCheDo('csdl'); }}>Bệnh nhân tập test (CSDL)</button>
           <button className={'btn' + (cheDo === 'moi' ? ' chinh' : '')} onClick={() => thuMuc.current?.click()}>Bệnh nhân mới…</button>
         </div>

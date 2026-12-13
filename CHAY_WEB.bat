@@ -35,5 +35,5 @@ echo.
 echo Dang bat LungScan AI ... trinh duyet se tu mo http://127.0.0.1:8765
 echo Giu cua so nay mo trong luc dung web. Dong cua so = tat web.
 echo.
-"%PY%" may_chu.py
+"%PY%" may_chu.py %*
 pause

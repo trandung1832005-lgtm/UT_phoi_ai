@@ -29,9 +29,21 @@ export const TEN_NHAN_BN: Record<string, string> = {
 
 /** Đọc bảng benh_nhan một lần cho cả phiên (subscribe trong effect, có hẹn giờ 10 s). */
 /** Trang chạy từ máy chủ trên máy (may_chu.py): có /api — CSDL đọc từ thư mục du_lieu, mô hình chạy được. */
+let _khach = '';
+/** Mã ngẫu nhiên của trình duyệt này: máy chủ chỉ trả bệnh nhân mới do chính trình duyệt này gửi lên. */
+export function khach(): string {
+  if (_khach) return _khach;
+  try { _khach = localStorage.getItem('lungscan_khach') ?? ''; } catch { /* bỏ qua */ }
+  if (!/^[0-9a-f]{32}$/.test(_khach)) {
+    _khach = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem('lungscan_khach', _khach); } catch { /* chỉ giữ trong phiên */ }
+  }
+  return _khach;
+}
+
 export async function docCucBo(): Promise<{ ds: BenhNhan[]; ghiChu: string | null } | null> {
   try {
-    const r = await fetch('/api/benh_nhan', { cache: 'no-store' });
+    const r = await fetch('/api/benh_nhan', { cache: 'no-store', headers: { 'X-Khach': khach() } });
     if (!r.ok) return null;
     const j = await r.json(); return { ds: j.benh_nhan, ghiChu: j.ghi_chu ?? null };
   } catch { return null; }
